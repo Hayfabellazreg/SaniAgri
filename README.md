@@ -200,7 +200,4 @@ docker compose down -v
 
 ---
 
-## Équipe
-
-Projet de Fin d'Études — Ingénierie Informatique  
-Plateforme SaniAgri © 2025
+ 
