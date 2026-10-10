@@ -8,66 +8,61 @@ public class AppDbContext : DbContext
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
     // ── DbSets ────────────────────────────────────────────────
-    public DbSet<User>             Users             => Set<User>();
-    public DbSet<Farm>             Farms             => Set<Farm>();
-    public DbSet<AgriculturalZone> AgriculturalZones => Set<AgriculturalZone>();
-    public DbSet<Sensor>           Sensors           => Set<Sensor>();
-    public DbSet<SensorMeasurement> SensorMeasurements => Set<SensorMeasurement>();
+    public DbSet<User>   Users   => Set<User>();
+    public DbSet<Admin>  Admins  => Set<Admin>();
+    public DbSet<Farmer> Farmers => Set<Farmer>();
+    public DbSet<Farm>   Farms   => Set<Farm>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
-        // User
+        // ── Hiérarchie d'héritage TPH (Table-Per-Hierarchy) ───
         modelBuilder.Entity<User>(e =>
         {
+            e.ToTable("Users");
             e.HasKey(u => u.Id);
             e.HasIndex(u => u.Email).IsUnique();
             e.Property(u => u.Email).IsRequired().HasMaxLength(256);
+            e.Property(u => u.FirstName).IsRequired().HasMaxLength(100);
+            e.Property(u => u.LastName).IsRequired().HasMaxLength(100);
             e.Property(u => u.PasswordHash).IsRequired();
-            e.Property(u => u.Role).IsRequired().HasMaxLength(50);
+
+            // Discriminateur TPH dans la table Users
+            e.HasDiscriminator<string>("UserType")
+             .HasValue<Admin>("Admin")
+             .HasValue<Farmer>("Farmer");
         });
 
-        // Farm
+        // ── Admin ─────────────────────────────────────────────
+        modelBuilder.Entity<Admin>(e =>
+        {
+            e.Property(a => a.Department).HasMaxLength(100);
+
+            // Relation Admin -> ManagedFarms (1 à N, Admin optionnel)
+            e.HasMany(a => a.ManagedFarms)
+             .WithOne(f => f.Admin)
+             .HasForeignKey(f => f.AdminId)
+             .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ── Farmer ────────────────────────────────────────────
+        modelBuilder.Entity<Farmer>(e =>
+        {
+            // Relation Farmer -> Farms (1 à N, obligatoire)
+            e.HasMany(f => f.Farms)
+             .WithOne(farm => farm.Farmer)
+             .HasForeignKey(farm => farm.FarmerId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── Farm ──────────────────────────────────────────────
         modelBuilder.Entity<Farm>(e =>
         {
+            e.ToTable("Farms");
             e.HasKey(f => f.Id);
-            e.HasOne(f => f.Owner)
-             .WithMany(u => u.Farms)
-             .HasForeignKey(f => f.OwnerId)
-             .OnDelete(DeleteBehavior.Cascade);
-        });
-
-        // AgriculturalZone
-        modelBuilder.Entity<AgriculturalZone>(e =>
-        {
-            e.HasKey(z => z.Id);
-            e.HasOne(z => z.Farm)
-             .WithMany(f => f.Zones)
-             .HasForeignKey(z => z.FarmId)
-             .OnDelete(DeleteBehavior.Cascade);
-        });
-
-        // Sensor
-        modelBuilder.Entity<Sensor>(e =>
-        {
-            e.HasKey(s => s.Id);
-            e.HasIndex(s => s.DeviceId).IsUnique();
-            e.HasOne(s => s.Zone)
-             .WithMany(z => z.Sensors)
-             .HasForeignKey(s => s.ZoneId)
-             .OnDelete(DeleteBehavior.Cascade);
-        });
-
-        // SensorMeasurement
-        modelBuilder.Entity<SensorMeasurement>(e =>
-        {
-            e.HasKey(m => m.Id);
-            e.HasOne(m => m.Sensor)
-             .WithMany(s => s.Measurements)
-             .HasForeignKey(m => m.SensorId)
-             .OnDelete(DeleteBehavior.Cascade);
-            e.HasIndex(m => new { m.SensorId, m.RecordedAt });
+            e.Property(f => f.Name).IsRequired().HasMaxLength(200);
+            e.Property(f => f.Location).HasMaxLength(300);
         });
     }
 }
