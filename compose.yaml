@@ -1,0 +1,156 @@
+# ============================================================
+# SaniAgri — Docker Compose
+# Plateforme AgriTech intelligente
+# ============================================================
+# Usage:
+#   cp .env.example .env      (puis éditez .env)
+#   docker compose up --build
+# ============================================================
+
+services:
+
+  # ──────────────────────────────────────────────────────────
+  # PostgreSQL 16 — Base de données principale
+  # ──────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: saniagri_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-saniagri}
+      POSTGRES_USER: ${POSTGRES_USER:-saniagri}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-saniagri_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-saniagri} -d ${POSTGRES_DB:-saniagri}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - saniagri_network
+
+  # ──────────────────────────────────────────────────────────
+  # Backend — ASP.NET Core 8 Web API
+  # ──────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: saniagri_backend
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: >-
+        Host=postgres;Port=5432;
+        Database=${POSTGRES_DB:-saniagri};
+        Username=${POSTGRES_USER:-saniagri};
+        Password=${POSTGRES_PASSWORD:-saniagri_dev_password}
+      JWT__Secret: ${JWT__Secret:-dev_secret_key_min_32_chars_xxxxxxx}
+      JWT__Issuer: ${JWT__Issuer:-SaniAgri}
+      JWT__Audience: ${JWT__Audience:-SaniAgriUsers}
+      JWT__ExpirationMinutes: ${JWT__ExpirationMinutes:-60}
+      CORS__AllowedOrigins: ${CORS__AllowedOrigins:-http://localhost:5173}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - saniagri_network
+
+  # ──────────────────────────────────────────────────────────
+  # AI Service — Python FastAPI (Détection maladies plantes)
+  # ──────────────────────────────────────────────────────────
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: saniagri_ai
+    restart: unless-stopped
+    environment:
+      AI_SERVICE_ENV: ${AI_SERVICE_ENV:-development}
+      AI_SERVICE_SECRET_KEY: ${AI_SERVICE_SECRET_KEY:-dev_ai_secret}
+    ports:
+      - "8000:8000"
+    volumes:
+      # Monte le dossier models pour les poids du modèle IA (Sprint 5)
+      - ./ai-service/models:/app/models
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - saniagri_network
+
+  # ──────────────────────────────────────────────────────────
+  # Frontend — React 18 + TypeScript + Vite
+  # ──────────────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: saniagri_frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
+      VITE_AI_SERVICE_URL: ${VITE_AI_SERVICE_URL:-http://localhost:8000}
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+      - ai-service
+    networks:
+      - saniagri_network
+
+  # ──────────────────────────────────────────────────────────
+  # MQTT — Mosquitto Broker (IoT capteurs)
+  # ──────────────────────────────────────────────────────────
+  mqtt:
+    image: eclipse-mosquitto:2
+    container_name: saniagri_mqtt
+    restart: unless-stopped
+    ports:
+      - "1883:1883"   # MQTT standard
+      - "9001:9001"   # WebSocket (frontend temps réel)
+    volumes:
+      - ./mqtt/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqtt_data:/mosquitto/data
+      - mqtt_log:/mosquitto/log
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -t '$$SYS/#' -C 1 -i healthcheck -W 3 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - saniagri_network
+
+# ──────────────────────────────────────────────────────────
+# Volumes persistants
+# ──────────────────────────────────────────────────────────
+volumes:
+  postgres_data:
+    driver: local
+  mqtt_data:
+    driver: local
+  mqtt_log:
+    driver: local
+
+# ──────────────────────────────────────────────────────────
+# Réseau interne partagé entre tous les services
+# ──────────────────────────────────────────────────────────
+networks:
+  saniagri_network:
+    driver: bridge

@@ -1,0 +1,69 @@
+# ============================================================
+# SaniAgri — .gitignore
+# ============================================================
+
+# --- Secrets & environment ---
+.env
+*.env.local
+*.env.*.local
+
+# --- Node / Frontend ---
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# --- .NET / Backend ---
+backend/**/bin/
+backend/**/obj/
+backend/**/*.user
+backend/**/*.suo
+backend/**/.vs/
+backend/**/TestResults/
+*.nupkg
+
+# --- Python / AI Service ---
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+ai-service/.venv/
+ai-service/venv/
+*.egg-info/
+dist/
+build/
+*.so
+
+# --- Docker ---
+# Keep compose.yaml but ignore override files with secrets
+docker-compose.override.yml
+
+# --- IDEs ---
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# --- MQTT runtime data (volumes mounted locally) ---
+mqtt/data/*
+!mqtt/data/.gitkeep
+mqtt/log/*
+!mqtt/log/.gitkeep
+
+# --- PostgreSQL local data (Docker volume, not tracked) ---
+postgres/data/
+
+# --- AI model weights (large binary files) ---
+ai-service/models/*.pt
+ai-service/models/*.pth
+ai-service/models/*.h5
+ai-service/models/*.onnx
+
+# --- Logs ---
+*.log
+logs/
