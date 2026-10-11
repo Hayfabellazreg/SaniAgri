@@ -4,7 +4,7 @@
 # ============================================================
 
 # Stage 1 — Build
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:8.0@sha256:ec9c0a0dc5f60adc2065762050638dd5ed5facfc53716d4580a42d86027c8e80 AS build
 WORKDIR /src
 
 # Restore NuGet packages (layer cache)
@@ -19,7 +19,7 @@ RUN dotnet publish SaniAgri.Api/SaniAgri.Api.csproj \
     --no-restore
 
 # Stage 2 — Runtime
-FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:8.0@sha256:a3cd573ac05cf88ca496e3309cb7f7c44aa16664352d1ee41eda93154f50cdbf AS runtime
 WORKDIR /app
 
 # Install curl for health check

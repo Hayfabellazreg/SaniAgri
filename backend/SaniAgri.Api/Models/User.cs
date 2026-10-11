@@ -11,4 +11,8 @@ public abstract class User
     public bool   IsActive     { get; set; } = true;
     public DateTime CreatedAt  { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt  { get; set; } = DateTime.UtcNow;
+
+    // Réinitialisation de mot de passe par email
+    public string?   PasswordResetToken  { get; set; }
+    public DateTime? ResetTokenExpiresAt { get; set; }
 }

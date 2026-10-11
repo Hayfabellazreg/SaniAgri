@@ -1,87 +1,94 @@
-import React, { useEffect, useState } from 'react'
+import React from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { ThemeProvider } from './context/ThemeContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { LoginPage } from './pages/LoginPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { FarmersDashboardPage } from './pages/FarmersDashboardPage';
 
-function App() {
-  const [backendStatus, setBackendStatus] = useState<'checking' | 'ok' | 'error'>('checking')
-  const [aiStatus, setAiStatus] = useState<'checking' | 'ok' | 'error'>('checking')
+// Composant de route protégée réservé aux administrateurs connectés
+const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const { isAuthenticated, isLoading } = useAuth();
 
-  useEffect(() => {
-    // Vérifie la santé du backend
-    fetch('/api/health')
-      .then(r => r.ok ? setBackendStatus('ok') : setBackendStatus('error'))
-      .catch(() => setBackendStatus('error'))
+  if (isLoading) {
+    return (
+      <div className="app-loading-screen">
+        <div className="spinner-large" />
+        <p>Vérification de la session administrateur...</p>
+      </div>
+    );
+  }
 
-    // Vérifie la santé du service IA
-    fetch('/ai/health')
-      .then(r => r.ok ? setAiStatus('ok') : setAiStatus('error'))
-      .catch(() => setAiStatus('error'))
-  }, [])
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
 
-  const statusBadge = (status: 'checking' | 'ok' | 'error', label: string) => (
-    <div className={`status-badge status-${status}`}>
-      <span className="status-dot" />
-      <span>{label}</span>
-      <span className="status-text">
-        {status === 'checking' ? 'Vérification...' : status === 'ok' ? 'En ligne' : 'Hors ligne'}
-      </span>
-    </div>
-  )
+  return children;
+};
 
+// Route publique (redirige vers le dashboard si l'admin est déjà connecté)
+const PublicRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return null;
+  }
+
+  if (isAuthenticated) {
+    return <Navigate to="/" replace />;
+  }
+
+  return children;
+};
+
+export default function App() {
   return (
-    <div className="app">
-      <header className="app-header">
-        <div className="logo">
-          <span className="logo-icon">🌱</span>
-          <span className="logo-text">SaniAgri</span>
-        </div>
-        <p className="logo-subtitle">Plateforme AgriTech Intelligente</p>
-      </header>
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            {/* Routes d'authentification */}
+            <Route
+              path="/login"
+              element={
+                <PublicRoute>
+                  <LoginPage />
+                </PublicRoute>
+              }
+            />
+            <Route
+              path="/forgot-password"
+              element={
+                <PublicRoute>
+                  <ForgotPasswordPage />
+                </PublicRoute>
+              }
+            />
+            <Route
+              path="/reset-password"
+              element={
+                <PublicRoute>
+                  <ResetPasswordPage />
+                </PublicRoute>
+              }
+            />
 
-      <main className="app-main">
-        <section className="hero">
-          <h1>Bienvenue sur SaniAgri</h1>
-          <p>
-            Plateforme de surveillance agricole intelligente — Irrigation, IoT,
-            Détection de maladies des plantes et Assistance agricole par IA.
-          </p>
-        </section>
+            {/* Dashboard Administrateur Protégé */}
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute>
+                  <FarmersDashboardPage />
+                </ProtectedRoute>
+              }
+            />
 
-        <section className="services-status">
-          <h2>État des services</h2>
-          <div className="status-grid">
-            {statusBadge(backendStatus, 'API Backend (.NET)')}
-            {statusBadge(aiStatus, 'Service IA (Python)')}
-            <div className="status-badge status-ok">
-              <span className="status-dot" />
-              <span>Base de données (PostgreSQL)</span>
-              <span className="status-text">Via Backend</span>
-            </div>
-            <div className="status-badge status-ok">
-              <span className="status-dot" />
-              <span>Broker MQTT</span>
-              <span className="status-text">Port 1883</span>
-            </div>
-          </div>
-        </section>
-
-        <section className="sprint-info">
-          <h2>Sprint 1 — Fondation</h2>
-          <p>Architecture Docker opérationnelle. L'implémentation des fonctionnalités commence au Sprint 2.</p>
-          <div className="sprint-features">
-            <div className="feature-card">📊 Tableau de bord agriculteur</div>
-            <div className="feature-card">🌡️ Monitoring IoT en temps réel</div>
-            <div className="feature-card">💧 Irrigation intelligente</div>
-            <div className="feature-card">🔬 Détection maladies plantes (IA)</div>
-            <div className="feature-card">🤖 Assistant agricole IA</div>
-            <div className="feature-card">📅 Calendrier agricole</div>
-          </div>
-        </section>
-      </main>
-
-      <footer className="app-footer">
-        <p>SaniAgri v0.1.0 — Projet de Fin d'Études • Stack: React + .NET + FastAPI + PostgreSQL</p>
-      </footer>
-    </div>
-  )
+            {/* Fallback vers la racine */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ThemeProvider>
+  );
 }
-
-export default App
