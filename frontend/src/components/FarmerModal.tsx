@@ -107,7 +107,7 @@ export const FarmerModal: React.FC<FarmerModalProps> = ({
       <div className="modal-dialog">
         <div className="modal-header">
           <div className="modal-title-wrap">
-            <span className="modal-badge-icon">{isEditing ? '✏️' : '👨‍🌾'}</span>
+            <span className="modal-badge-icon">{isEditing ? (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>) : (<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>)}</span>
             <h3>{isEditing ? 'Modifier le compte fermier' : 'Créer un compte fermier'}</h3>
           </div>
           <button className="btn-close" onClick={onClose} aria-label="Fermer">
@@ -211,7 +211,7 @@ export const FarmerModal: React.FC<FarmerModalProps> = ({
             {!isEditing && (
               <div className="sub-section">
                 <div className="sub-section-title">
-                  <span>🏡 Ferme initiale (Optionnel)</span>
+                  <span>Ferme initiale (Optionnel)</span>
                 </div>
                 <div className="form-row">
                   <div className="form-group">

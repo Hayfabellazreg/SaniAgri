@@ -53,8 +53,14 @@ services:
       JWT__Secret: ${JWT__Secret:-dev_secret_key_min_32_chars_xxxxxxx}
       JWT__Issuer: ${JWT__Issuer:-SaniAgri}
       JWT__Audience: ${JWT__Audience:-SaniAgriUsers}
-      JWT__ExpirationMinutes: ${JWT__ExpirationMinutes:-60}
+      JWT__ExpirationMinutes: ${JWT__ExpirationMinutes:-1440}
       CORS__AllowedOrigins: ${CORS__AllowedOrigins:-http://localhost:5173}
+      SMTP__Host: ${MAIL_SERVER:-smtp.gmail.com}
+      SMTP__Port: ${MAIL_PORT:-587}
+      SMTP__User: ${MAIL_USERNAME:-}
+      SMTP__Password: ${MAIL_PASSWORD:-}
+      SMTP__From: ${MAIL_DEFAULT_SENDER:-}
+      SMTP__EnableSsl: ${MAIL_USE_TLS:-true}
     ports:
       - "8080:8080"
     depends_on:
@@ -109,6 +115,9 @@ services:
       VITE_AI_SERVICE_URL: ${VITE_AI_SERVICE_URL:-http://localhost:8000}
     ports:
       - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
     depends_on:
       - backend
       - ai-service

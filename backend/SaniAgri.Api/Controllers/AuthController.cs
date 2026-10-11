@@ -32,7 +32,7 @@ public class AuthController : ControllerBase
     }
 
     /// <summary>
-    /// Connexion réservée exclusivement aux administrateurs SaniAgri
+    /// Connexion pour les utilisateurs SaniAgri (Administrateurs et Fermiers)
     /// </summary>
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
@@ -43,27 +43,20 @@ public class AuthController : ControllerBase
             return Unauthorized(new MessageResponse("Identifiants incorrects."));
         }
 
-        // Vérification stricte du rôle : seuls les Admins peuvent se connecter
-        if (user is not Admin admin)
-        {
-            return StatusCode(StatusCodes.Status403Forbidden,
-                new MessageResponse("Accès refusé. Cet espace de connexion est strictement réservé aux administrateurs. Les comptes fermiers sont administrés en interne."));
-        }
-
         // Vérification du mot de passe avec BCrypt
-        if (!BCrypt.Net.BCrypt.Verify(request.Password, admin.PasswordHash))
+        if (!BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
             return Unauthorized(new MessageResponse("Identifiants incorrects."));
         }
 
-        if (!admin.IsActive)
+        if (!user.IsActive)
         {
             return StatusCode(StatusCodes.Status403Forbidden,
-                new MessageResponse("Ce compte administrateur est actuellement désactivé."));
+                new MessageResponse("Ce compte est actuellement désactivé. Veuillez contacter un administrateur."));
         }
 
         // Génération du token JWT
-        var token = _jwtTokenService.GenerateToken(admin);
+        var token = _jwtTokenService.GenerateToken(user);
 
         // Injection du token dans un Cookie HttpOnly ultra-sécurisé
         var cookieOptions = new CookieOptions
@@ -77,16 +70,17 @@ public class AuthController : ControllerBase
 
         Response.Cookies.Append("saniagri_token", token, cookieOptions);
 
-        _logger.LogInformation("Administrateur connecté : {Email}", admin.Email);
+        var role = user is Admin ? "Admin" : "Farmer";
+        _logger.LogInformation("Utilisateur connecté : {Email} (Rôle: {Role})", user.Email, role);
 
         var userDto = new UserDto(
-            admin.Id,
-            admin.FirstName,
-            admin.LastName,
-            admin.Email,
-            "Admin",
-            admin.Department,
-            admin.PhoneNumber
+            user.Id,
+            user.FirstName,
+            user.LastName,
+            user.Email,
+            role,
+            user is Admin adm ? adm.Department : null,
+            user.PhoneNumber
         );
 
         return Ok(new LoginResponse("Connexion réussie.", userDto));
@@ -109,63 +103,62 @@ public class AuthController : ControllerBase
     }
 
     /// <summary>
-    /// Demande de réinitialisation de mot de passe par email
+    /// Demande de réinitialisation de mot de passe par email (Admin et Fermier)
     /// </summary>
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
     {
-        var admin = await _db.Admins.FirstOrDefaultAsync(u => u.Email.ToLower() == request.Email.ToLower());
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == request.Email.ToLower());
 
         // Pour des raisons de sécurité, ne pas divulguer si l'email existe ou pas
-        if (admin == null)
+        if (user == null)
         {
-            return Ok(new ForgotPasswordResponse("Si cette adresse correspond à un compte administrateur, un lien de réinitialisation a été envoyé."));
+            return Ok(new ForgotPasswordResponse("Si cette adresse correspond à un compte SaniAgri, un lien de réinitialisation a été envoyé."));
         }
 
         // Génération d'un token aléatoire sécurisé
         var tokenBytes = RandomNumberGenerator.GetBytes(32);
         var resetToken = Convert.ToHexString(tokenBytes).ToLower();
 
-        admin.PasswordResetToken = resetToken;
-        admin.ResetTokenExpiresAt = DateTime.UtcNow.AddHours(1); // Valide 1 heure
+        user.PasswordResetToken = resetToken;
+        user.ResetTokenExpiresAt = DateTime.UtcNow.AddHours(1); // Valide 1 heure
         await _db.SaveChangesAsync();
 
         await _emailService.SendPasswordResetEmailAsync(
-            admin.Email,
-            $"{admin.FirstName} {admin.LastName}",
+            user.Email,
+            $"{user.FirstName} {user.LastName}",
             resetToken
         );
 
         return Ok(new ForgotPasswordResponse(
-            "Si cette adresse correspond à un compte administrateur, un lien de réinitialisation a été envoyé.",
-            resetToken // Fourni en mode dev pour faciliter les tests directs
+            "Si cette adresse correspond à un compte SaniAgri, un lien de réinitialisation a été envoyé."
         ));
     }
 
     /// <summary>
-    /// Réinitialisation effective du mot de passe via token
+    /// Réinitialisation effective du mot de passe via token (Admin et Fermier)
     /// </summary>
     [HttpPost("reset-password")]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
     {
-        var admin = await _db.Admins.FirstOrDefaultAsync(u =>
+        var user = await _db.Users.FirstOrDefaultAsync(u =>
             u.Email.ToLower() == request.Email.ToLower() &&
             u.PasswordResetToken == request.Token &&
             u.ResetTokenExpiresAt > DateTime.UtcNow);
 
-        if (admin == null)
+        if (user == null)
         {
             return BadRequest(new MessageResponse("Le lien de réinitialisation est invalide ou a expiré."));
         }
 
         // Hachage du nouveau mot de passe
-        admin.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
-        admin.PasswordResetToken = null;
-        admin.ResetTokenExpiresAt = null;
-        admin.UpdatedAt = DateTime.UtcNow;
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        user.PasswordResetToken = null;
+        user.ResetTokenExpiresAt = null;
+        user.UpdatedAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();
-        _logger.LogInformation("Mot de passe réinitialisé pour : {Email}", admin.Email);
+        _logger.LogInformation("Mot de passe réinitialisé pour : {Email}", user.Email);
 
         return Ok(new MessageResponse("Votre mot de passe a été réinitialisé avec succès. Vous pouvez maintenant vous connecter."));
     }

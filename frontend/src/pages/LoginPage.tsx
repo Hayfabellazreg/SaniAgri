@@ -21,7 +21,11 @@ export const LoginPage: React.FC = () => {
     try {
       const result = await login(email, password);
       if (result.success) {
-        navigate('/');
+        if (result.role === 'Farmer') {
+          navigate('/farmer');
+        } else {
+          navigate('/');
+        }
       } else {
         setError(result.message || 'Identifiants incorrects.');
       }
@@ -30,11 +34,6 @@ export const LoginPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const fillDevCredentials = () => {
-    setEmail('admin@saniagri.com');
-    setPassword('AdminPassword123!');
   };
 
   return (
@@ -49,38 +48,34 @@ export const LoginPage: React.FC = () => {
           {/* En-tête de la carte */}
           <div className="auth-card-header">
             <div className="auth-logo">
-              <span className="auth-logo-icon">🌱</span>
-              <span className="auth-logo-title">SaniAgri</span>
+              <img src="/logo.png" alt="SaniAgri" className="app-logo-img" />
             </div>
-            <h1 className="auth-title">Portail d'Administration</h1>
+            <h1 className="auth-title">Connexion</h1>
             <p className="auth-subtitle">
-              Gestion de la plateforme agricole et supervision des fermiers
+              Plateforme AgriTech & Surveillance Agricole Intelligente
             </p>
-            <div className="admin-only-badge">
-              <span>🔒 Accès Administrateur Exclusif</span>
-            </div>
           </div>
 
           {/* Formulaire de connexion */}
           <form onSubmit={handleSubmit} className="auth-form">
             {error && (
               <div className="alert alert-error">
-                <span className="alert-icon">⚠️</span>
+                <span className="alert-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
                 <span>{error}</span>
               </div>
             )}
 
             <div className="form-group">
               <label className="form-label" htmlFor="email">
-                Adresse Email Administrateur
+                Adresse Email
               </label>
               <div className="input-with-icon">
-                <span className="input-icon">✉️</span>
+                <span className="input-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/></svg></span>
                 <input
                   id="email"
                   type="email"
                   className="form-input"
-                  placeholder="admin@saniagri.com"
+                  placeholder="votre.email@saniagri.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -99,7 +94,7 @@ export const LoginPage: React.FC = () => {
                 </Link>
               </div>
               <div className="input-with-icon">
-                <span className="input-icon">🔑</span>
+                <span className="input-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
                 <input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
@@ -116,7 +111,7 @@ export const LoginPage: React.FC = () => {
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                 >
-                  {showPassword ? '👁️' : '👁️‍🗨️'}
+                  {showPassword ? (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>) : (<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>)}
                 </button>
               </div>
             </div>
@@ -140,22 +135,9 @@ export const LoginPage: React.FC = () => {
             </button>
           </form>
 
-          {/* Helper pour environnement de développement */}
-          <div className="auth-dev-helper">
-            <span className="helper-label">💡 Mode Dev :</span>
-            <button
-              type="button"
-              className="btn-link"
-              onClick={fillDevCredentials}
-              title="Remplir avec le compte initial"
-            >
-              Remplir identifiants Admin (admin@saniagri.com)
-            </button>
-          </div>
-
           <div className="auth-card-footer">
             <p className="farmer-note">
-              🌾 Vous êtes un agriculteur ? Vos accès sont générés directement par votre administrateur SaniAgri.
+              Plateforme sécurisée — Espace réservé aux membres et exploitants agricoles SaniAgri.
             </p>
           </div>
         </div>

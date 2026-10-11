@@ -10,10 +10,12 @@ export const Navbar: React.FC = () => {
       <div className="navbar-container">
         {/* Logo & Marque */}
         <div className="navbar-brand">
-          <div className="navbar-logo-icon">🌱</div>
+          <img src="/logo.png" alt="SaniAgri Logo" className="navbar-logo-img" />
           <div className="navbar-brand-text">
             <span className="navbar-title">SaniAgri</span>
-            <span className="navbar-badge">Espace Admin</span>
+            <span className="navbar-badge">
+              {user?.role === 'Farmer' ? 'Espace Fermier' : 'Espace Admin'}
+            </span>
           </div>
         </div>
 
@@ -22,7 +24,7 @@ export const Navbar: React.FC = () => {
           {/* Toggle Thème Sombre / Clair */}
           <ThemeToggle />
 
-          {/* Profil Administrateur */}
+          {/* Profil Utilisateur */}
           {user && (
             <div className="navbar-user-card">
               <div className="user-avatar">
@@ -34,7 +36,7 @@ export const Navbar: React.FC = () => {
                   {user.firstName} {user.lastName}
                 </span>
                 <span className="user-role">
-                  {user.department || 'Administrateur'}
+                  {user.role === 'Farmer' ? 'Agriculteur / Exploitant' : (user.department || 'Administrateur')}
                 </span>
               </div>
             </div>

@@ -6,16 +6,20 @@ import { LoginPage } from './pages/LoginPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { FarmersDashboardPage } from './pages/FarmersDashboardPage';
+import { FarmerPortalPage } from './pages/FarmerPortalPage';
 
-// Composant de route protégée réservé aux administrateurs connectés
-const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
-  const { isAuthenticated, isLoading } = useAuth();
+// Composant de route protégée avec vérification de rôle
+const ProtectedRoute: React.FC<{
+  children: React.ReactElement;
+  requiredRole?: 'Admin' | 'Farmer';
+}> = ({ children, requiredRole }) => {
+  const { user, isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
     return (
       <div className="app-loading-screen">
         <div className="spinner-large" />
-        <p>Vérification de la session administrateur...</p>
+        <p>Vérification de la session SaniAgri...</p>
       </div>
     );
   }
@@ -24,19 +28,27 @@ const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }
     return <Navigate to="/login" replace />;
   }
 
+  if (requiredRole === 'Admin' && user?.role === 'Farmer') {
+    return <Navigate to="/farmer" replace />;
+  }
+
+  if (requiredRole === 'Farmer' && user?.role === 'Admin') {
+    return <Navigate to="/" replace />;
+  }
+
   return children;
 };
 
-// Route publique (redirige vers le dashboard si l'admin est déjà connecté)
+// Route publique (redirige vers l'espace approprié si déjà connecté)
 const PublicRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
     return null;
   }
 
   if (isAuthenticated) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={user?.role === 'Farmer' ? '/farmer' : '/'} replace />;
   }
 
   return children;
@@ -78,8 +90,18 @@ export default function App() {
             <Route
               path="/"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute requiredRole="Admin">
                   <FarmersDashboardPage />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Espace Fermier Protégé */}
+            <Route
+              path="/farmer"
+              element={
+                <ProtectedRoute requiredRole="Farmer">
+                  <FarmerPortalPage />
                 </ProtectedRoute>
               }
             />

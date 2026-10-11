@@ -6,7 +6,7 @@ interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<{ success: boolean; message?: string }>;
+  login: (email: string, password: string) => Promise<{ success: boolean; message?: string; role?: string }>;
   logout: () => Promise<void>;
 }
 
@@ -36,8 +36,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = async (email: string, password: string) => {
     try {
       const response = await api.post('/auth/login', { email, password });
-      setUser(response.data.user);
-      return { success: true };
+      const loggedUser = response.data.user;
+      setUser(loggedUser);
+      return { success: true, role: loggedUser?.role };
     } catch (err: any) {
       const errorMessage =
         err.response?.data?.message || 'Erreur lors de la tentative de connexion.';

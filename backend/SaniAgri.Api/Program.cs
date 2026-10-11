@@ -148,16 +148,17 @@ if (app.Environment.IsDevelopment())
             db.Database.Migrate();
             logger.LogInformation("Migrations appliquées avec succès.");
 
-            // Seeding du premier administrateur si la table est vide
-            if (!db.Admins.Any())
+            // Seeding ou mise à jour du compte administrateur
+            var existingAdmin = db.Admins.FirstOrDefault();
+            if (existingAdmin == null)
             {
                 var initialAdmin = new Admin
                 {
-                    FirstName = "Admin",
-                    LastName = "SaniAgri",
-                    Email = "admin@saniagri.com",
+                    FirstName = "Hayfa",
+                    LastName = "Bellazreg",
+                    Email = "hayfabellazreg555@gmail.com",
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("AdminPassword123!"),
-                    Department = "Direction Technique",
+                    Department = "Direction & Administration",
                     IsActive = true,
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
@@ -167,10 +168,26 @@ if (app.Environment.IsDevelopment())
                 logger.LogInformation("""
                     ====================================================================
                     🎉 [SaniAgri Seeding] Administrateur initial créé automatiquement :
-                       Email        : admin@saniagri.com
+                       Email        : hayfabellazreg555@gmail.com
                        Mot de passe : AdminPassword123!
                     ====================================================================
                     """);
+            }
+            else if (existingAdmin.Email != "hayfabellazreg555@gmail.com")
+            {
+                existingAdmin.Email = "hayfabellazreg555@gmail.com";
+                existingAdmin.FirstName = "Hayfa";
+                existingAdmin.LastName = "Bellazreg";
+                existingAdmin.Department = "Direction & Administration";
+                existingAdmin.UpdatedAt = DateTime.UtcNow;
+                db.SaveChanges();
+                logger.LogInformation("Compte administrateur mis à jour vers : hayfabellazreg555@gmail.com");
+            }
+
+            if (existingAdmin != null && (string.IsNullOrEmpty(existingAdmin.PasswordHash) || existingAdmin.PasswordHash.Length < 20))
+            {
+                existingAdmin.PasswordHash = BCrypt.Net.BCrypt.HashPassword("AdminPassword123!");
+                db.SaveChanges();
             }
 
             break;
