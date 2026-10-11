@@ -110,6 +110,9 @@ namespace SaniAgri.Api.Migrations
                     b.Property<string>("PasswordResetToken")
                         .HasColumnType("text");
 
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("ResetTokenExpiresAt")
                         .HasColumnType("timestamp with time zone");
 

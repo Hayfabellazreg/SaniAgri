@@ -6,6 +6,7 @@ export interface User {
   role: 'Admin' | 'Farmer';
   department?: string;
   phoneNumber?: string;
+  mustChangePassword?: boolean;
 }
 
 export interface LoginResponse {

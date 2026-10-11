@@ -5,10 +5,11 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginPage } from './pages/LoginPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { ForceChangePasswordPage } from './pages/ForceChangePasswordPage';
 import { FarmersDashboardPage } from './pages/FarmersDashboardPage';
 import { FarmerPortalPage } from './pages/FarmerPortalPage';
 
-// Composant de route protégée avec vérification de rôle
+// Composant de route protégée avec vérification de rôle et blocage si première connexion requise
 const ProtectedRoute: React.FC<{
   children: React.ReactElement;
   requiredRole?: 'Admin' | 'Farmer';
@@ -28,12 +29,37 @@ const ProtectedRoute: React.FC<{
     return <Navigate to="/login" replace />;
   }
 
+  // Si le mot de passe doit obligatoirement être changé (première connexion)
+  if (user?.mustChangePassword) {
+    return <Navigate to="/force-change-password" replace />;
+  }
+
   if (requiredRole === 'Admin' && user?.role === 'Farmer') {
     return <Navigate to="/farmer" replace />;
   }
 
   if (requiredRole === 'Farmer' && user?.role === 'Admin') {
     return <Navigate to="/" replace />;
+  }
+
+  return children;
+};
+
+// Route pour la définition obligatoire du premier mot de passe
+const ForcePasswordRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const { user, isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return null;
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  // Si le mot de passe est déjà sécurisé, rediriger vers le tableau de bord
+  if (!user?.mustChangePassword) {
+    return <Navigate to={user?.role === 'Farmer' ? '/farmer' : '/'} replace />;
   }
 
   return children;
@@ -48,6 +74,9 @@ const PublicRoute: React.FC<{ children: React.ReactElement }> = ({ children }) =
   }
 
   if (isAuthenticated) {
+    if (user?.mustChangePassword) {
+      return <Navigate to="/force-change-password" replace />;
+    }
     return <Navigate to={user?.role === 'Farmer' ? '/farmer' : '/'} replace />;
   }
 
@@ -60,7 +89,7 @@ export default function App() {
       <AuthProvider>
         <BrowserRouter>
           <Routes>
-            {/* Routes d'authentification */}
+            {/* Routes d'authentification publiques */}
             <Route
               path="/login"
               element={
@@ -83,6 +112,16 @@ export default function App() {
                 <PublicRoute>
                   <ResetPasswordPage />
                 </PublicRoute>
+              }
+            />
+
+            {/* Route obligatoire de première connexion */}
+            <Route
+              path="/force-change-password"
+              element={
+                <ForcePasswordRoute>
+                  <ForceChangePasswordPage />
+                </ForcePasswordRoute>
               }
             />
 

@@ -261,7 +261,7 @@ body {
 .reset-account-info {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.75rem 1rem;
   background: rgba(16, 185, 129, 0.08);
   border: 1px solid var(--border-color);
@@ -343,7 +343,18 @@ body {
 
 .input-with-icon .form-input {
   padding-left: 2.75rem;
-  padding-right: 2.75rem;
+  padding-right: 3rem;
+}
+
+/* Désactiver l'icône d'œil native des navigateurs Windows (Edge / Chromium) pour éviter les doublons */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear,
+input::-ms-reveal,
+input::-ms-clear {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  pointer-events: none !important;
 }
 
 .form-input:focus {
@@ -362,6 +373,7 @@ body {
   font-size: 1rem;
   display: flex;
   align-items: center;
+  justify-content: center;
 }
 
 .btn {

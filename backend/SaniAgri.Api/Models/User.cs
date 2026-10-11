@@ -15,4 +15,7 @@ public abstract class User
     // Réinitialisation de mot de passe par email
     public string?   PasswordResetToken  { get; set; }
     public DateTime? ResetTokenExpiresAt { get; set; }
+
+    // Première connexion obligatoire
+    public bool MustChangePassword { get; set; } = false;
 }
