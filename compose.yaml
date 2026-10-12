@@ -115,6 +115,9 @@ services:
     environment:
       VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
       VITE_AI_SERVICE_URL: ${VITE_AI_SERVICE_URL:-http://localhost:8000}
+      # Cibles du proxy Vite à l'intérieur du réseau Docker
+      API_PROXY_TARGET: http://backend:8080
+      AI_PROXY_TARGET: http://ai-service:8000
     ports:
       - "5173:5173"
     volumes:

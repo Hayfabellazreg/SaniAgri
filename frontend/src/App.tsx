@@ -8,6 +8,10 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { ForceChangePasswordPage } from './pages/ForceChangePasswordPage';
 import { FarmersDashboardPage } from './pages/FarmersDashboardPage';
 import { FarmerPortalPage } from './pages/FarmerPortalPage';
+import { FarmerSupportPage } from './pages/FarmerSupportPage';
+import { AdminSupportPage } from './pages/AdminSupportPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { SupportProvider } from './context/SupportContext';
 
 // Composant de route protégée avec vérification de rôle et blocage si première connexion requise
 const ProtectedRoute: React.FC<{
@@ -87,68 +91,100 @@ export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <BrowserRouter>
-          <Routes>
-            {/* Routes d'authentification publiques */}
-            <Route
-              path="/login"
-              element={
-                <PublicRoute>
-                  <LoginPage />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/forgot-password"
-              element={
-                <PublicRoute>
-                  <ForgotPasswordPage />
-                </PublicRoute>
-              }
-            />
-            <Route
-              path="/reset-password"
-              element={
-                <PublicRoute>
-                  <ResetPasswordPage />
-                </PublicRoute>
-              }
-            />
+        <SupportProvider>
+          <BrowserRouter>
+            <Routes>
+              {/* Routes d'authentification publiques */}
+              <Route
+                path="/login"
+                element={
+                  <PublicRoute>
+                    <LoginPage />
+                  </PublicRoute>
+                }
+              />
+              <Route
+                path="/forgot-password"
+                element={
+                  <PublicRoute>
+                    <ForgotPasswordPage />
+                  </PublicRoute>
+                }
+              />
+              <Route
+                path="/reset-password"
+                element={
+                  <PublicRoute>
+                    <ResetPasswordPage />
+                  </PublicRoute>
+                }
+              />
 
-            {/* Route obligatoire de première connexion */}
-            <Route
-              path="/force-change-password"
-              element={
-                <ForcePasswordRoute>
-                  <ForceChangePasswordPage />
-                </ForcePasswordRoute>
-              }
-            />
+              {/* Route obligatoire de première connexion */}
+              <Route
+                path="/force-change-password"
+                element={
+                  <ForcePasswordRoute>
+                    <ForceChangePasswordPage />
+                  </ForcePasswordRoute>
+                }
+              />
 
-            {/* Dashboard Administrateur Protégé */}
-            <Route
-              path="/"
-              element={
-                <ProtectedRoute requiredRole="Admin">
-                  <FarmersDashboardPage />
-                </ProtectedRoute>
-              }
-            />
+              {/* Dashboard Administrateur Protégé */}
+              <Route
+                path="/"
+                element={
+                  <ProtectedRoute requiredRole="Admin">
+                    <FarmersDashboardPage />
+                  </ProtectedRoute>
+                }
+              />
 
-            {/* Espace Fermier Protégé */}
-            <Route
-              path="/farmer"
-              element={
-                <ProtectedRoute requiredRole="Farmer">
-                  <FarmerPortalPage />
-                </ProtectedRoute>
-              }
-            />
+              {/* Messages du support (Administrateur) */}
+              <Route
+                path="/support"
+                element={
+                  <ProtectedRoute requiredRole="Admin">
+                    <AdminSupportPage />
+                  </ProtectedRoute>
+                }
+              />
 
-            {/* Fallback vers la racine */}
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </BrowserRouter>
+              {/* Contacter le support (Fermier) */}
+              <Route
+                path="/farmer/support"
+                element={
+                  <ProtectedRoute requiredRole="Farmer">
+                    <FarmerSupportPage />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Réglages du compte (Fermier) */}
+              <Route
+                path="/farmer/settings"
+                element={
+                  <ProtectedRoute requiredRole="Farmer">
+                    <SettingsPage />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Espace Fermier Protégé */}
+              <Route
+                path="/farmer"
+                element={
+                  <ProtectedRoute requiredRole="Farmer">
+                    <FarmerPortalPage />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Fallback vers la racine */}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </SupportProvider>
       </AuthProvider>
     </ThemeProvider>
   );

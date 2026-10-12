@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using SaniAgri.Api.Data;
+using SaniAgri.Api.Hubs;
 using SaniAgri.Api.Middlewares;
 using SaniAgri.Api.Models;
 using SaniAgri.Api.Services;
@@ -112,6 +113,9 @@ builder.Services.AddCors(options =>
 // ── Controllers ───────────────────────────────────────────────
 builder.Services.AddControllers();
 
+// ── SignalR (chat support temps réel) ─────────────────────────
+builder.Services.AddSignalR();
+
 // ── Swagger / OpenAPI ─────────────────────────────────────────
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -180,6 +184,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<SupportHub>("/hubs/support");
 
 // Redirection de la racine vers Swagger
 app.MapGet("/", () => Results.Redirect("/swagger"));

@@ -10,13 +10,20 @@ export default defineConfig({
       usePolling: true,
     },
     // Proxy API calls to backend — évite les problèmes CORS en dev
+    // Local : localhost par défaut. Docker : surchargé via compose.yaml
     proxy: {
       '/api': {
-        target: 'http://backend:8080',
+        target: process.env.API_PROXY_TARGET ?? 'http://localhost:5000',
         changeOrigin: true,
       },
+      // Hub SignalR du chat support (WebSocket)
+      '/hubs': {
+        target: process.env.API_PROXY_TARGET ?? 'http://localhost:5000',
+        changeOrigin: true,
+        ws: true,
+      },
       '/ai': {
-        target: 'http://ai-service:8000',
+        target: process.env.AI_PROXY_TARGET ?? 'http://localhost:8000',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/ai/, ''),
       },

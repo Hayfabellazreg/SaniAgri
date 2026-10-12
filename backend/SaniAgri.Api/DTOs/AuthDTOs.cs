@@ -61,6 +61,26 @@ public record ChangePasswordRequest(
     string NewPassword
 );
 
+public record UpdateProfileRequest(
+    [Required(ErrorMessage = "Le prénom est requis."), MaxLength(100)]
+    string FirstName,
+
+    [Required(ErrorMessage = "Le nom est requis."), MaxLength(100)]
+    string LastName,
+
+    [Required(ErrorMessage = "L'adresse email est requise."), EmailAddress(ErrorMessage = "Format d'email invalide."), MaxLength(256)]
+    string Email,
+
+    // Obligatoire uniquement si l'adresse email change
+    [MaxLength(128)]
+    string? CurrentPassword
+);
+
+public record UpdateProfileResponse(
+    string Message,
+    UserDto User
+);
+
 public record MessageResponse(
     string Message
 );

@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useSupport } from '../context/SupportContext';
 import { ThemeToggle } from './ThemeToggle';
 
 interface NavItem {
@@ -8,7 +10,21 @@ interface NavItem {
   icon: React.ReactNode;
   active?: boolean;
   onClick?: () => void;
+  path?: string;
+  badge?: number;
 }
+
+const supportIcon = (
+  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+  </svg>
+);
+
+const settingsIcon = (
+  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+  </svg>
+);
 
 interface SidebarProps {
   activeItem?: string;
@@ -17,6 +33,8 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'farmers', onNavigate }) => {
   const { user, logout } = useAuth();
+  const { unreadCount } = useSupport();
+  const navigate = useNavigate();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   const isAdmin = user?.role !== 'Farmer';
@@ -34,6 +52,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'farmers', onNavi
     {
       id: 'farmers',
       label: 'Gestion Fermiers',
+      path: '/',
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
@@ -68,13 +87,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'farmers', onNavi
       ),
     },
     {
+      id: 'support',
+      label: 'Messages Support',
+      path: '/support',
+      badge: unreadCount,
+      icon: supportIcon,
+    },
+    {
       id: 'settings',
       label: 'Paramètres',
-      icon: (
-        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-        </svg>
-      ),
+      icon: settingsIcon,
     },
   ];
 
@@ -82,6 +104,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'farmers', onNavi
     {
       id: 'dashboard',
       label: 'Mon Espace',
+      path: '/farmer',
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" />
@@ -114,6 +137,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'farmers', onNavi
           <rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>
         </svg>
       ),
+    },
+    {
+      id: 'support',
+      label: 'Contacter Support',
+      path: '/farmer/support',
+      badge: unreadCount,
+      icon: supportIcon,
+    },
+    {
+      id: 'settings',
+      label: 'Réglages',
+      path: '/farmer/settings',
+      icon: settingsIcon,
     },
   ];
 
@@ -163,12 +199,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'farmers', onNavi
             <li key={item.id}>
               <button
                 className={`sidebar-nav-item ${activeItem === item.id ? 'sidebar-nav-item-active' : ''}`}
-                onClick={() => onNavigate?.(item.id)}
+                onClick={() => (item.path ? navigate(item.path) : onNavigate?.(item.id))}
                 title={isCollapsed ? item.label : undefined}
               >
-                <span className="sidebar-nav-icon">{item.icon}</span>
+                <span className="sidebar-nav-icon">
+                  {item.icon}
+                  {isCollapsed && !!item.badge && <span className="nav-badge nav-badge-dot" />}
+                </span>
                 {!isCollapsed && <span className="sidebar-nav-label">{item.label}</span>}
-                {activeItem === item.id && !isCollapsed && <span className="sidebar-active-indicator" />}
+                {!isCollapsed && !!item.badge && (
+                  <span className="nav-badge" title={`${item.badge} message(s) non lu(s)`}>
+                    {item.badge > 99 ? '99+' : item.badge}
+                  </span>
+                )}
+                {activeItem === item.id && !isCollapsed && !item.badge && <span className="sidebar-active-indicator" />}
               </button>
             </li>
           ))}
