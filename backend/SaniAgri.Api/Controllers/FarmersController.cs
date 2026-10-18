@@ -132,18 +132,13 @@ public class FarmersController : ControllerBase
         var adminIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
         Guid? adminId = Guid.TryParse(adminIdStr, out var parsedAdminId) ? parsedAdminId : null;
 
-        // Mot de passe initial
-        var initialPassword = string.IsNullOrWhiteSpace(request.Password)
-            ? $"SaniAgri{DateTime.UtcNow.Year}!"
-            : request.Password;
-
         var farmer = new Farmer
         {
             FirstName = request.FirstName.Trim(),
             LastName = request.LastName.Trim(),
             Email = request.Email.Trim().ToLower(),
             PhoneNumber = request.PhoneNumber?.Trim(),
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(initialPassword),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
             IsActive = true,
             MustChangePassword = true,
             CreatedAt = DateTime.UtcNow,

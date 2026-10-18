@@ -135,35 +135,7 @@ export const LoginPage: React.FC = () => {
             </button>
           </form>
 
-          {/* Raccourci Démo Admin */}
-          <div style={{ marginTop: '1.25rem', padding: '0.85rem', background: 'var(--color-bg-secondary, rgba(34, 197, 94, 0.08))', borderRadius: '8px', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
-            <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--color-text, #15803d)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span>🌱 Compte Administrateur Initial :</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('hayfabellazreg555@gmail.com');
-                  setPassword('AdminPassword123!');
-                }}
-                style={{
-                  background: 'none',
-                  border: '1px solid currentColor',
-                  color: 'inherit',
-                  borderRadius: '4px',
-                  padding: '2px 8px',
-                  fontSize: '0.75rem',
-                  cursor: 'pointer',
-                  fontWeight: 600
-                }}
-              >
-                Remplir auto
-              </button>
-            </div>
-            <div style={{ fontSize: '0.78rem', opacity: 0.85, wordBreak: 'break-all' }}>
-              <strong>Email :</strong> hayfabellazreg555@gmail.com<br />
-              <strong>Mot de passe :</strong> AdminPassword123!
-            </div>
-          </div>
+
 
           <div className="auth-card-footer">
             <p className="farmer-note">

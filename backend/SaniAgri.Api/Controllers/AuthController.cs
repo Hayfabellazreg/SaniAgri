@@ -197,7 +197,14 @@ public class AuthController : ControllerBase
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
         if (user == null)
         {
-            return NotFound(new MessageResponse("Utilisateur non trouvé."));
+            Response.Cookies.Delete("saniagri_token", new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = !_env.IsDevelopment(),
+                SameSite = SameSiteMode.Lax,
+                Path = "/"
+            });
+            return Unauthorized(new MessageResponse("Session expirée ou utilisateur introuvable."));
         }
 
         return Ok(ToUserDto(user));

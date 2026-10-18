@@ -22,6 +22,119 @@ namespace SaniAgri.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("SaniAgri.Api.Models.AgricultureTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DateLimite")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DiagnosticId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FarmerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Rappel")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Statut")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Titre")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiagnosticId");
+
+                    b.HasIndex("FarmerId", "Statut");
+
+                    b.ToTable("AgricultureTasks", (string)null);
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Alert", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("DateCreation")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Lue")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Niveau")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("SensorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SensorId", "DateCreation");
+
+                    b.ToTable("Alerts", (string)null);
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Diagnostic", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<double?>("Confiance")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("FarmerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ImageUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Maladie")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Traitement")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FarmerId");
+
+                    b.ToTable("Diagnostics", (string)null);
+                });
+
             modelBuilder.Entity("SaniAgri.Api.Models.Farm", b =>
                 {
                     b.Property<Guid>("Id")
@@ -71,6 +184,149 @@ namespace SaniAgri.Api.Migrations
                     b.HasIndex("FarmerId");
 
                     b.ToTable("Farms", (string)null);
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.IrrigationSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DebitEau")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("Debut")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("Fin")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PumpId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("VolumeEau")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid>("ZoneId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Debut");
+
+                    b.HasIndex("PumpId");
+
+                    b.HasIndex("ZoneId");
+
+                    b.ToTable("IrrigationSessions", (string)null);
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Measure", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("Horodatage")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SensorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Unite")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<double>("Valeur")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SensorId", "Horodatage");
+
+                    b.ToTable("Measures", (string)null);
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Pump", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Etat")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double>("Vitesse")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid>("ZoneId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ZoneId");
+
+                    b.ToTable("Pumps", (string)null);
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Sensor", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Batterie")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("DateInstallation")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Etat")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ZoneId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ZoneId", "Reference");
+
+                    b.ToTable("Sensors", (string)null);
                 });
 
             modelBuilder.Entity("SaniAgri.Api.Models.SupportConversation", b =>
@@ -129,6 +385,47 @@ namespace SaniAgri.Api.Migrations
                     b.HasIndex("ConversationId", "SentAt");
 
                     b.ToTable("SupportMessages", (string)null);
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Threshold", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("ModeActif")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Niveau")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("TypeMesure")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double>("ValeurMax")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("ValeurMin")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid>("ZoneId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ZoneId");
+
+                    b.ToTable("Thresholds", (string)null);
                 });
 
             modelBuilder.Entity("SaniAgri.Api.Models.User", b =>
@@ -194,6 +491,46 @@ namespace SaniAgri.Api.Migrations
                     b.UseTphMappingStrategy();
                 });
 
+            modelBuilder.Entity("SaniAgri.Api.Models.Zone", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Coordonnees")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Culture")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<double?>("Superficie")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("ValeurMin")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FarmId");
+
+                    b.ToTable("Zones", (string)null);
+                });
+
             modelBuilder.Entity("SaniAgri.Api.Models.Admin", b =>
                 {
                     b.HasBaseType("SaniAgri.Api.Models.User");
@@ -209,7 +546,51 @@ namespace SaniAgri.Api.Migrations
                 {
                     b.HasBaseType("SaniAgri.Api.Models.User");
 
+                    b.Property<string>("Adresse")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.HasDiscriminator().HasValue("Farmer");
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.AgricultureTask", b =>
+                {
+                    b.HasOne("SaniAgri.Api.Models.Diagnostic", "Diagnostic")
+                        .WithMany("Tasks")
+                        .HasForeignKey("DiagnosticId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SaniAgri.Api.Models.Farmer", "Farmer")
+                        .WithMany("AgricultureTasks")
+                        .HasForeignKey("FarmerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Diagnostic");
+
+                    b.Navigation("Farmer");
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Alert", b =>
+                {
+                    b.HasOne("SaniAgri.Api.Models.Sensor", "Sensor")
+                        .WithMany("Alerts")
+                        .HasForeignKey("SensorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Sensor");
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Diagnostic", b =>
+                {
+                    b.HasOne("SaniAgri.Api.Models.Farmer", "Farmer")
+                        .WithMany("Diagnostics")
+                        .HasForeignKey("FarmerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Farmer");
                 });
 
             modelBuilder.Entity("SaniAgri.Api.Models.Farm", b =>
@@ -228,6 +609,57 @@ namespace SaniAgri.Api.Migrations
                     b.Navigation("Admin");
 
                     b.Navigation("Farmer");
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.IrrigationSession", b =>
+                {
+                    b.HasOne("SaniAgri.Api.Models.Pump", "Pump")
+                        .WithMany("IrrigationSessions")
+                        .HasForeignKey("PumpId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SaniAgri.Api.Models.Zone", "Zone")
+                        .WithMany("IrrigationSessions")
+                        .HasForeignKey("ZoneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Pump");
+
+                    b.Navigation("Zone");
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Measure", b =>
+                {
+                    b.HasOne("SaniAgri.Api.Models.Sensor", "Sensor")
+                        .WithMany("Measures")
+                        .HasForeignKey("SensorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Sensor");
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Pump", b =>
+                {
+                    b.HasOne("SaniAgri.Api.Models.Zone", "Zone")
+                        .WithMany("Pumps")
+                        .HasForeignKey("ZoneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Zone");
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Sensor", b =>
+                {
+                    b.HasOne("SaniAgri.Api.Models.Zone", "Zone")
+                        .WithMany("Sensors")
+                        .HasForeignKey("ZoneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Zone");
                 });
 
             modelBuilder.Entity("SaniAgri.Api.Models.SupportConversation", b =>
@@ -260,9 +692,64 @@ namespace SaniAgri.Api.Migrations
                     b.Navigation("Sender");
                 });
 
+            modelBuilder.Entity("SaniAgri.Api.Models.Threshold", b =>
+                {
+                    b.HasOne("SaniAgri.Api.Models.Zone", "Zone")
+                        .WithMany("Thresholds")
+                        .HasForeignKey("ZoneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Zone");
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Zone", b =>
+                {
+                    b.HasOne("SaniAgri.Api.Models.Farm", "Farm")
+                        .WithMany("Zones")
+                        .HasForeignKey("FarmId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Farm");
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Diagnostic", b =>
+                {
+                    b.Navigation("Tasks");
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Farm", b =>
+                {
+                    b.Navigation("Zones");
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Pump", b =>
+                {
+                    b.Navigation("IrrigationSessions");
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Sensor", b =>
+                {
+                    b.Navigation("Alerts");
+
+                    b.Navigation("Measures");
+                });
+
             modelBuilder.Entity("SaniAgri.Api.Models.SupportConversation", b =>
                 {
                     b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("SaniAgri.Api.Models.Zone", b =>
+                {
+                    b.Navigation("IrrigationSessions");
+
+                    b.Navigation("Pumps");
+
+                    b.Navigation("Sensors");
+
+                    b.Navigation("Thresholds");
                 });
 
             modelBuilder.Entity("SaniAgri.Api.Models.Admin", b =>
@@ -272,6 +759,10 @@ namespace SaniAgri.Api.Migrations
 
             modelBuilder.Entity("SaniAgri.Api.Models.Farmer", b =>
                 {
+                    b.Navigation("AgricultureTasks");
+
+                    b.Navigation("Diagnostics");
+
                     b.Navigation("Farms");
                 });
 #pragma warning restore 612, 618

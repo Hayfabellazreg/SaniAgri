@@ -25,7 +25,7 @@ app = FastAPI(
 # CORS — autorise le backend .NET et le frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:8080", "http://localhost:5173", "http://backend:8080"],
+    allow_origins=["http://localhost:5000", "http://localhost:8080", "http://localhost:5173", "http://backend:8080"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

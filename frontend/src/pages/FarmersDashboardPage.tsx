@@ -181,7 +181,19 @@ export const FarmersDashboardPage: React.FC = () => {
         showToast(`Compte fermier créé pour ${response.data.firstName} ${response.data.lastName} !`, 'success');
       }
       return true;
-    } catch {
+    } catch (err: any) {
+      if (err.response) {
+        let msg = err.response?.data?.message;
+        if (!msg && err.response?.data?.errors) {
+          const errorEntries = Object.values(err.response.data.errors) as string[][];
+          if (errorEntries.length > 0 && errorEntries[0].length > 0) {
+            msg = errorEntries[0][0];
+          }
+        }
+        showToast(msg || "Erreur lors de l'enregistrement.", 'error');
+        return false;
+      }
+
       // Fallback local : mise à jour directe dans le state et localStorage
       if (farmerToEdit) {
         const updatedFarmer: Farmer = {

@@ -67,6 +67,22 @@ export const FarmerModal: React.FC<FarmerModalProps> = ({
       return;
     }
 
+    if (!isEditing && !password.trim()) {
+      setError('Le mot de passe initial est obligatoire.');
+      return;
+    }
+
+    const strongPasswordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z\d]).{8,}$/;
+    if (!isEditing && !strongPasswordRegex.test(password.trim())) {
+      setError('Le mot de passe doit comporter au moins 8 caractères avec au moins une majuscule, une minuscule, un chiffre et un caractère spécial.');
+      return;
+    }
+
+    if (isEditing && password.trim() && !strongPasswordRegex.test(password.trim())) {
+      setError('Le nouveau mot de passe doit comporter au moins 8 caractères avec au moins une majuscule, une minuscule, un chiffre et un caractère spécial.');
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -87,16 +103,23 @@ export const FarmerModal: React.FC<FarmerModalProps> = ({
           lastName: lastName.trim(),
           email: email.trim(),
           phoneNumber: phoneNumber.trim() || undefined,
-          password: password.trim() ? password.trim() : undefined,
+          password: password.trim(),
           initialFarmName: farmName.trim() || undefined,
           initialFarmLocation: farmLocation.trim() || undefined,
-          initialFarmArea: farmArea ? parseFloat(farmArea) : undefined,
+          initialFarmArea: farmArea && !isNaN(parseFloat(farmArea)) ? parseFloat(farmArea) : undefined,
         };
         const success = await onSubmit(createData);
         if (success) onClose();
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Une erreur est survenue lors de l’enregistrement.');
+      let msg = err.response?.data?.message;
+      if (!msg && err.response?.data?.errors) {
+        const errorEntries = Object.values(err.response.data.errors) as string[][];
+        if (errorEntries.length > 0 && errorEntries[0].length > 0) {
+          msg = errorEntries[0][0];
+        }
+      }
+      setError(msg || 'Une erreur est survenue lors de l’enregistrement.');
     } finally {
       setIsSubmitting(false);
     }
@@ -178,19 +201,20 @@ export const FarmerModal: React.FC<FarmerModalProps> = ({
 
             <div className="form-group">
               <label className="form-label">
-                {isEditing ? 'Nouveau mot de passe (laisser vide pour ne pas changer)' : 'Mot de passe initial (optionnel)'}
+                {isEditing ? 'Nouveau mot de passe (laisser vide pour ne pas modifier)' : 'Mot de passe initial *'}
               </label>
               <input
                 type="password"
                 className="form-input"
-                placeholder={isEditing ? '••••••••' : 'Par défaut: SaniAgri2026!'}
+                placeholder={isEditing ? '••••••••' : 'Ex: SaniAgri2026!'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                required={!isEditing}
               />
               <span className="form-hint">
                 {isEditing
-                  ? 'Remplissez uniquement si vous souhaitez réinitialiser son mot de passe.'
-                  : 'Si laissé vide, le mot de passe automatique "SaniAgri2026!" sera appliqué.'}
+                  ? 'Laissez vide pour conserver le mot de passe actuel. Si renseigné : min. 8 caractères, 1 majuscule, 1 minuscule, 1 chiffre et 1 symbole.'
+                  : 'Obligatoire : min. 8 caractères, avec au moins 1 majuscule, 1 minuscule, 1 chiffre et 1 symbole spécial (ex: @, #, $, !).'}
               </span>
             </div>
 

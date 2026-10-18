@@ -34,9 +34,10 @@ public record CreateFarmerRequest(
     [MaxLength(30)]
     string? PhoneNumber,
 
+    [Required(ErrorMessage = "Le mot de passe initial est obligatoire.")]
     [RegularExpression(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z\d]).{8,}$",
-        ErrorMessage = "Le mot de passe doit comporter au moins 8 caractères avec majuscule, minuscule, chiffre et symbole.")]
-    string? Password, // Si null ou vide, un mot de passe sécurisé par défaut est généré
+        ErrorMessage = "Le mot de passe doit comporter au moins 8 caractères avec au moins une majuscule, une minuscule, un chiffre et un caractère spécial.")]
+    string Password,
 
     [MaxLength(150)]
     string? InitialFarmName,
@@ -63,7 +64,7 @@ public record UpdateFarmerRequest(
 
     bool IsActive,
 
-    [RegularExpression(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z\d]).{8,}$",
+    [RegularExpression(@"^$|^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z\d]).{8,}$",
         ErrorMessage = "Le mot de passe doit comporter au moins 8 caractères avec majuscule, minuscule, chiffre et symbole.")]
     string? NewPassword
 );

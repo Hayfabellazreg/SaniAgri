@@ -22,7 +22,7 @@ export interface CreateFarmerInput {
   lastName: string;
   email: string;
   phoneNumber?: string;
-  password?: string;
+  password: string;
   initialFarmName?: string;
   initialFarmLocation?: string;
   initialFarmArea?: number;

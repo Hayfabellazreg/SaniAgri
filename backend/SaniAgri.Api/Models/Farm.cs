@@ -20,4 +20,7 @@ public class Farm
     // Administrateur gérant ou supervisant la ferme (optionnel)
     public Guid?  AdminId  { get; set; }
     public Admin? Admin    { get; set; }
+
+    // Navigation — Zones de la ferme
+    public ICollection<Zone> Zones { get; set; } = [];
 }

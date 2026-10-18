@@ -8,10 +8,19 @@ public class AppDbContext : DbContext
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
     // ── DbSets ────────────────────────────────────────────────
-    public DbSet<User>   Users   => Set<User>();
-    public DbSet<Admin>  Admins  => Set<Admin>();
-    public DbSet<Farmer> Farmers => Set<Farmer>();
-    public DbSet<Farm>   Farms   => Set<Farm>();
+    public DbSet<User>               Users               => Set<User>();
+    public DbSet<Admin>              Admins              => Set<Admin>();
+    public DbSet<Farmer>             Farmers             => Set<Farmer>();
+    public DbSet<Farm>               Farms               => Set<Farm>();
+    public DbSet<Zone>               Zones               => Set<Zone>();
+    public DbSet<Sensor>             Sensors             => Set<Sensor>();
+    public DbSet<Threshold>          Thresholds          => Set<Threshold>();
+    public DbSet<Pump>               Pumps               => Set<Pump>();
+    public DbSet<IrrigationSession>  IrrigationSessions  => Set<IrrigationSession>();
+    public DbSet<Measure>            Measures            => Set<Measure>();
+    public DbSet<Alert>              Alerts              => Set<Alert>();
+    public DbSet<Diagnostic>         Diagnostics         => Set<Diagnostic>();
+    public DbSet<AgricultureTask>    AgricultureTasks    => Set<AgricultureTask>();
     public DbSet<SupportConversation> SupportConversations => Set<SupportConversation>();
     public DbSet<SupportMessage>      SupportMessages      => Set<SupportMessage>();
 
@@ -51,10 +60,24 @@ public class AppDbContext : DbContext
         // ── Farmer ────────────────────────────────────────────
         modelBuilder.Entity<Farmer>(e =>
         {
+            e.Property(f => f.Adresse).HasMaxLength(500);
+
             // Relation Farmer -> Farms (1 à N, obligatoire)
             e.HasMany(f => f.Farms)
              .WithOne(farm => farm.Farmer)
              .HasForeignKey(farm => farm.FarmerId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            // Relation Farmer -> Diagnostics (1 à N)
+            e.HasMany(f => f.Diagnostics)
+             .WithOne(d => d.Farmer)
+             .HasForeignKey(d => d.FarmerId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            // Relation Farmer -> AgricultureTasks (1 à N)
+            e.HasMany(f => f.AgricultureTasks)
+             .WithOne(t => t.Farmer)
+             .HasForeignKey(t => t.FarmerId)
              .OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -65,6 +88,147 @@ public class AppDbContext : DbContext
             e.HasKey(f => f.Id);
             e.Property(f => f.Name).IsRequired().HasMaxLength(200);
             e.Property(f => f.Location).HasMaxLength(300);
+
+            // Relation Farm -> Zones (1 à N)
+            e.HasMany(f => f.Zones)
+             .WithOne(z => z.Farm)
+             .HasForeignKey(z => z.FarmId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── Zone ──────────────────────────────────────────────
+        modelBuilder.Entity<Zone>(e =>
+        {
+            e.ToTable("Zones");
+            e.HasKey(z => z.Id);
+            e.Property(z => z.Name).IsRequired().HasMaxLength(200);
+            e.Property(z => z.Culture).HasMaxLength(200);
+            e.Property(z => z.Coordonnees).HasColumnType("text");
+
+            // Relation Zone -> Sensors (1 à N)
+            e.HasMany(z => z.Sensors)
+             .WithOne(s => s.Zone)
+             .HasForeignKey(s => s.ZoneId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            // Relation Zone -> Thresholds (1 à N)
+            e.HasMany(z => z.Thresholds)
+             .WithOne(t => t.Zone)
+             .HasForeignKey(t => t.ZoneId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            // Relation Zone -> Pumps (1 à N)
+            e.HasMany(z => z.Pumps)
+             .WithOne(p => p.Zone)
+             .HasForeignKey(p => p.ZoneId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            // Relation Zone -> IrrigationSessions (1 à N)
+            e.HasMany(z => z.IrrigationSessions)
+             .WithOne(i => i.Zone)
+             .HasForeignKey(i => i.ZoneId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── Sensor ────────────────────────────────────────────
+        modelBuilder.Entity<Sensor>(e =>
+        {
+            e.ToTable("Sensors");
+            e.HasKey(s => s.Id);
+            e.Property(s => s.Reference).IsRequired().HasMaxLength(100);
+            e.Property(s => s.Etat).HasMaxLength(50);
+            e.Property(s => s.Type).HasConversion<string>().HasMaxLength(50);
+            e.HasIndex(s => new { s.ZoneId, s.Reference });
+
+            // Relation Sensor -> Measures (1 à N)
+            e.HasMany(s => s.Measures)
+             .WithOne(m => m.Sensor)
+             .HasForeignKey(m => m.SensorId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            // Relation Sensor -> Alerts (1 à N)
+            e.HasMany(s => s.Alerts)
+             .WithOne(a => a.Sensor)
+             .HasForeignKey(a => a.SensorId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── Threshold ─────────────────────────────────────────
+        modelBuilder.Entity<Threshold>(e =>
+        {
+            e.ToTable("Thresholds");
+            e.HasKey(t => t.Id);
+            e.Property(t => t.TypeMesure).IsRequired().HasMaxLength(100);
+            e.Property(t => t.Niveau).HasMaxLength(50);
+        });
+
+        // ── Pump ──────────────────────────────────────────────
+        modelBuilder.Entity<Pump>(e =>
+        {
+            e.ToTable("Pumps");
+            e.HasKey(p => p.Id);
+            e.Property(p => p.Mode).HasMaxLength(50);
+
+            // Relation Pump -> IrrigationSessions (1 à N)
+            e.HasMany(p => p.IrrigationSessions)
+             .WithOne(i => i.Pump)
+             .HasForeignKey(i => i.PumpId)
+             .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ── IrrigationSession ─────────────────────────────────
+        modelBuilder.Entity<IrrigationSession>(e =>
+        {
+            e.ToTable("IrrigationSessions");
+            e.HasKey(i => i.Id);
+            e.Property(i => i.DebitEau).HasMaxLength(50);
+            e.HasIndex(i => i.Debut);
+        });
+
+        // ── Measure ───────────────────────────────────────────
+        modelBuilder.Entity<Measure>(e =>
+        {
+            e.ToTable("Measures");
+            e.HasKey(m => m.Id);
+            e.Property(m => m.Unite).HasMaxLength(50);
+            e.HasIndex(m => new { m.SensorId, m.Horodatage });
+        });
+
+        // ── Alert ─────────────────────────────────────────────
+        modelBuilder.Entity<Alert>(e =>
+        {
+            e.ToTable("Alerts");
+            e.HasKey(a => a.Id);
+            e.Property(a => a.Type).HasMaxLength(100);
+            e.Property(a => a.Niveau).HasMaxLength(50);
+            e.Property(a => a.Message).IsRequired();
+            e.HasIndex(a => new { a.SensorId, a.DateCreation });
+        });
+
+        // ── Diagnostic ────────────────────────────────────────
+        modelBuilder.Entity<Diagnostic>(e =>
+        {
+            e.ToTable("Diagnostics");
+            e.HasKey(d => d.Id);
+            e.Property(d => d.ImageUrl).IsRequired();
+            e.Property(d => d.Maladie).HasMaxLength(200);
+            e.Property(d => d.Traitement).HasMaxLength(1000);
+
+            // Relation Diagnostic -> AgricultureTasks (1 à N)
+            e.HasMany(d => d.Tasks)
+             .WithOne(t => t.Diagnostic)
+             .HasForeignKey(t => t.DiagnosticId)
+             .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ── AgricultureTask ───────────────────────────────────
+        modelBuilder.Entity<AgricultureTask>(e =>
+        {
+            e.ToTable("AgricultureTasks");
+            e.HasKey(t => t.Id);
+            e.Property(t => t.Titre).IsRequired().HasMaxLength(300);
+            e.Property(t => t.Statut).HasMaxLength(50);
+            e.HasIndex(t => new { t.FarmerId, t.Statut });
         });
 
         // ── Support (chat fermier ↔ administration) ───────────
