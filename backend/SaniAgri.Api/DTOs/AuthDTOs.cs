@@ -3,8 +3,11 @@ using System.ComponentModel.DataAnnotations;
 namespace SaniAgri.Api.DTOs;
 
 public record LoginRequest(
-    [Required, EmailAddress] string Email,
-    [Required] string Password
+    [Required(ErrorMessage = "L'adresse email est requise."), EmailAddress(ErrorMessage = "Format d'email invalide."), MaxLength(256)]
+    string Email,
+
+    [Required(ErrorMessage = "Le mot de passe est requis."), MaxLength(128)]
+    string Password
 );
 
 public record UserDto(
@@ -14,7 +17,8 @@ public record UserDto(
     string Email,
     string Role,
     string? Department,
-    string? PhoneNumber
+    string? PhoneNumber,
+    bool MustChangePassword = false
 );
 
 public record LoginResponse(
@@ -23,7 +27,8 @@ public record LoginResponse(
 );
 
 public record ForgotPasswordRequest(
-    [Required, EmailAddress] string Email
+    [Required(ErrorMessage = "L'adresse email est requise."), EmailAddress(ErrorMessage = "Format d'email invalide."), MaxLength(256)]
+    string Email
 );
 
 public record ForgotPasswordResponse(
@@ -32,9 +37,48 @@ public record ForgotPasswordResponse(
 );
 
 public record ResetPasswordRequest(
-    [Required, EmailAddress] string Email,
-    [Required] string Token,
-    [Required, MinLength(6)] string NewPassword
+    [Required(ErrorMessage = "L'adresse email est requise."), EmailAddress(ErrorMessage = "Format d'email invalide."), MaxLength(256)]
+    string Email,
+
+    [Required(ErrorMessage = "Le jeton de sécurité est requis."), MaxLength(128)]
+    string Token,
+
+    [Required(ErrorMessage = "Le nouveau mot de passe est requis.")]
+    [StringLength(100, MinimumLength = 8, ErrorMessage = "Le mot de passe doit comporter au moins 8 caractères.")]
+    [RegularExpression(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z\d]).{8,}$",
+        ErrorMessage = "Le mot de passe doit contenir au moins une lettre majuscule, une lettre minuscule, un chiffre et un caractère spécial.")]
+    string NewPassword
+);
+
+public record ChangePasswordRequest(
+    [Required(ErrorMessage = "Le mot de passe actuel est requis.")]
+    string CurrentPassword,
+
+    [Required(ErrorMessage = "Le nouveau mot de passe est requis.")]
+    [StringLength(100, MinimumLength = 8, ErrorMessage = "Le mot de passe doit comporter au moins 8 caractères.")]
+    [RegularExpression(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z\d]).{8,}$",
+        ErrorMessage = "Le mot de passe doit contenir au moins une lettre majuscule, une lettre minuscule, un chiffre et un caractère spécial.")]
+    string NewPassword
+);
+
+public record UpdateProfileRequest(
+    [Required(ErrorMessage = "Le prénom est requis."), MaxLength(100)]
+    string FirstName,
+
+    [Required(ErrorMessage = "Le nom est requis."), MaxLength(100)]
+    string LastName,
+
+    [Required(ErrorMessage = "L'adresse email est requise."), EmailAddress(ErrorMessage = "Format d'email invalide."), MaxLength(256)]
+    string Email,
+
+    // Obligatoire uniquement si l'adresse email change
+    [MaxLength(128)]
+    string? CurrentPassword
+);
+
+public record UpdateProfileResponse(
+    string Message,
+    UserDto User
 );
 
 public record MessageResponse(

@@ -61,6 +61,8 @@ services:
       SMTP__Password: ${MAIL_PASSWORD:-}
       SMTP__From: ${MAIL_DEFAULT_SENDER:-}
       SMTP__EnableSsl: ${MAIL_USE_TLS:-true}
+      Admin__DefaultEmail: ${ADMIN_DEFAULT_EMAIL:-admin@saniagri.com}
+      Admin__DefaultPassword: ${ADMIN_DEFAULT_PASSWORD:-AdminPassword123!}
     ports:
       - "8080:8080"
     depends_on:
@@ -113,6 +115,9 @@ services:
     environment:
       VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
       VITE_AI_SERVICE_URL: ${VITE_AI_SERVICE_URL:-http://localhost:8000}
+      # Cibles du proxy Vite à l'intérieur du réseau Docker
+      API_PROXY_TARGET: http://backend:8080
+      AI_PROXY_TARGET: http://ai-service:8000
     ports:
       - "5173:5173"
     volumes:

@@ -1,9 +1,13 @@
 using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using SaniAgri.Api.Data;
+using SaniAgri.Api.Hubs;
+using SaniAgri.Api.Middlewares;
 using SaniAgri.Api.Models;
 using SaniAgri.Api.Services;
 
@@ -53,6 +57,45 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 
+// ── Rate Limiting (Protection Anti-Brute-Force & DoS) ─────────
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsync(
+            "{\"message\":\"Trop de requêtes. Veuillez patienter 1 minute avant de réessayer.\",\"statusCode\":429}",
+            cancellationToken);
+    };
+
+    // 1. Politique stricte d'authentification (5 requêtes / minute par IP)
+    options.AddPolicy("AuthPolicy", httpContext =>
+    {
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown_client";
+        return RateLimitPartition.GetFixedWindowLimiter(clientIp, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 5,
+            Window = TimeSpan.FromMinutes(1),
+            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+            QueueLimit = 0
+        });
+    });
+
+    // 2. Limite globale pour l'ensemble des APIs (100 requêtes / minute par IP)
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+    {
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown_client";
+        return RateLimitPartition.GetFixedWindowLimiter(clientIp, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 100,
+            Window = TimeSpan.FromMinutes(1),
+            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+            QueueLimit = 0
+        });
+    });
+});
+
 // ── CORS (Avec support des Credentials / Cookies) ──────────────
 var allowedOrigins = builder.Configuration["CORS:AllowedOrigins"]
     ?.Split(',', StringSplitOptions.RemoveEmptyEntries)
@@ -69,6 +112,9 @@ builder.Services.AddCors(options =>
 
 // ── Controllers ───────────────────────────────────────────────
 builder.Services.AddControllers();
+
+// ── SignalR (chat support temps réel) ─────────────────────────
+builder.Services.AddSignalR();
 
 // ── Swagger / OpenAPI ─────────────────────────────────────────
 builder.Services.AddEndpointsApiExplorer();
@@ -112,7 +158,14 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 
-// ── Middleware pipeline ───────────────────────────────────────
+// ── Pipeline HTTP de Sécurité ─────────────────────────────────
+// 1. En-têtes HTTP de sécurité (X-Frame-Options, nosniff, etc.)
+app.UseMiddleware<SecurityHeadersMiddleware>();
+
+// 2. Gestion centralisée des exceptions non gérées (RFC 7807 ProblemDetails)
+app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
+
+// 3. Documentation Swagger
 app.UseSwagger();
 app.UseSwaggerUI(c =>
 {
@@ -120,11 +173,18 @@ app.UseSwaggerUI(c =>
     c.RoutePrefix = "swagger";
 });
 
+// 4. CORS
 app.UseCors("SaniAgriPolicy");
+
+// 5. Rate Limiting (anti brute-force / DoS)
+app.UseRateLimiter();
+
+// 6. Authentification & Autorisation
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<SupportHub>("/hubs/support");
 
 // Redirection de la racine vers Swagger
 app.MapGet("/", () => Results.Redirect("/swagger"));
@@ -148,6 +208,10 @@ if (app.Environment.IsDevelopment())
             db.Database.Migrate();
             logger.LogInformation("Migrations appliquées avec succès.");
 
+            // Identifiants configurés dans l'environnement (.env)
+            var defaultAdminEmail = builder.Configuration["Admin:DefaultEmail"] ?? "hayfabellazreg555@gmail.com";
+            var defaultAdminPassword = builder.Configuration["Admin:DefaultPassword"] ?? "AdminPassword123!";
+
             // Seeding ou mise à jour du compte administrateur
             var existingAdmin = db.Admins.FirstOrDefault();
             if (existingAdmin == null)
@@ -156,8 +220,8 @@ if (app.Environment.IsDevelopment())
                 {
                     FirstName = "Hayfa",
                     LastName = "Bellazreg",
-                    Email = "hayfabellazreg555@gmail.com",
-                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("AdminPassword123!"),
+                    Email = defaultAdminEmail.Trim().ToLower(),
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(defaultAdminPassword),
                     Department = "Direction & Administration",
                     IsActive = true,
                     CreatedAt = DateTime.UtcNow,
@@ -168,25 +232,21 @@ if (app.Environment.IsDevelopment())
                 logger.LogInformation("""
                     ====================================================================
                     🎉 [SaniAgri Seeding] Administrateur initial créé automatiquement :
-                       Email        : hayfabellazreg555@gmail.com
-                       Mot de passe : AdminPassword123!
+                       Email : {Email}
                     ====================================================================
-                    """);
+                    """, initialAdmin.Email);
             }
-            else if (existingAdmin.Email != "hayfabellazreg555@gmail.com")
+            else if (existingAdmin.Email != defaultAdminEmail)
             {
-                existingAdmin.Email = "hayfabellazreg555@gmail.com";
-                existingAdmin.FirstName = "Hayfa";
-                existingAdmin.LastName = "Bellazreg";
-                existingAdmin.Department = "Direction & Administration";
+                existingAdmin.Email = defaultAdminEmail.Trim().ToLower();
                 existingAdmin.UpdatedAt = DateTime.UtcNow;
                 db.SaveChanges();
-                logger.LogInformation("Compte administrateur mis à jour vers : hayfabellazreg555@gmail.com");
+                logger.LogInformation("Compte administrateur synchronisé vers : {Email}", existingAdmin.Email);
             }
 
             if (existingAdmin != null && (string.IsNullOrEmpty(existingAdmin.PasswordHash) || existingAdmin.PasswordHash.Length < 20))
             {
-                existingAdmin.PasswordHash = BCrypt.Net.BCrypt.HashPassword("AdminPassword123!");
+                existingAdmin.PasswordHash = BCrypt.Net.BCrypt.HashPassword(defaultAdminPassword);
                 db.SaveChanges();
             }
 

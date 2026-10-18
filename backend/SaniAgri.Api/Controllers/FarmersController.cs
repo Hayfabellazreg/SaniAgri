@@ -145,6 +145,7 @@ public class FarmersController : ControllerBase
             PhoneNumber = request.PhoneNumber?.Trim(),
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(initialPassword),
             IsActive = true,
+            MustChangePassword = true,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };
@@ -229,6 +230,7 @@ public class FarmersController : ControllerBase
         if (!string.IsNullOrWhiteSpace(request.NewPassword))
         {
             farmer.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+            farmer.MustChangePassword = true;
             _logger.LogInformation("Mot de passe réinitialisé par l'admin pour le fermier {Email}", farmer.Email);
         }
 

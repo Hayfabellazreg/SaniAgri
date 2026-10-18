@@ -12,6 +12,8 @@ public class AppDbContext : DbContext
     public DbSet<Admin>  Admins  => Set<Admin>();
     public DbSet<Farmer> Farmers => Set<Farmer>();
     public DbSet<Farm>   Farms   => Set<Farm>();
+    public DbSet<SupportConversation> SupportConversations => Set<SupportConversation>();
+    public DbSet<SupportMessage>      SupportMessages      => Set<SupportMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -63,6 +65,34 @@ public class AppDbContext : DbContext
             e.HasKey(f => f.Id);
             e.Property(f => f.Name).IsRequired().HasMaxLength(200);
             e.Property(f => f.Location).HasMaxLength(300);
+        });
+
+        // ── Support (chat fermier ↔ administration) ───────────
+        modelBuilder.Entity<SupportConversation>(e =>
+        {
+            e.ToTable("SupportConversations");
+            e.HasKey(c => c.Id);
+            e.HasIndex(c => c.FarmerId).IsUnique(); // un seul fil par fermier
+            e.HasOne(c => c.Farmer)
+             .WithMany()
+             .HasForeignKey(c => c.FarmerId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SupportMessage>(e =>
+        {
+            e.ToTable("SupportMessages");
+            e.HasKey(m => m.Id);
+            e.Property(m => m.Content).IsRequired().HasMaxLength(2000);
+            e.HasIndex(m => new { m.ConversationId, m.SentAt });
+            e.HasOne(m => m.Conversation)
+             .WithMany(c => c.Messages)
+             .HasForeignKey(m => m.ConversationId)
+             .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.Sender)
+             .WithMany()
+             .HasForeignKey(m => m.SenderId)
+             .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

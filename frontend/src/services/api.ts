@@ -9,15 +9,30 @@ const api = axios.create({
   },
 });
 
-// Intercepteur de réponse pour gérer l'expiration de session (401)
+// Intercepteur de réponse pour gérer la sécurité et les statuts HTTP clés (401, 429)
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // Si la session expire et qu'on n'est pas déjà sur la page de login
-    if (error.response?.status === 401 && !window.location.pathname.includes('/login')) {
+    // 1. Session expirée ou non authentifié (401)
+    // Ne JAMAIS rediriger si l'utilisateur est déjà sur une page publique (login, reset-password, forgot-password)
+    const publicRoutes = ['/login', '/forgot-password', '/reset-password', '/force-change-password'];
+    const currentPath = window.location.pathname;
+    const isPublicRoute = publicRoutes.some((route) => currentPath.startsWith(route));
+
+    if (error.response?.status === 401 && !isPublicRoute) {
       localStorage.removeItem('saniagri_user_session');
       window.location.href = '/login';
     }
+
+    // 2. Protection Anti-Brute-Force / Rate Limiting (429 Too Many Requests)
+    if (error.response?.status === 429) {
+      const serverMsg = error.response.data?.message;
+      const rateLimitMessage = serverMsg || 'Trop de requêtes. Veuillez patienter 1 minute avant de réessayer.';
+      if (error.response.data && typeof error.response.data === 'object') {
+        error.response.data.message = rateLimitMessage;
+      }
+    }
+
     return Promise.reject(error);
   }
 );

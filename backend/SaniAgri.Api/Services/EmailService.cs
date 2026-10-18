@@ -59,7 +59,7 @@ public class EmailService : IEmailService
                     <div style='padding: 30px 25px; color: #1e293b; line-height: 1.6;'>
                       <h2 style='font-size: 18px; color: #0f172a;'>Bonjour " + WebUtility.HtmlEncode(recipientName) + @",</h2>
                       <p>Une demande de réinitialisation de mot de passe a été effectuée pour votre compte <strong>" + WebUtility.HtmlEncode(toEmail) + @"</strong>.</p>
-                      <p>Veuillez cliquer sur le bouton ci-dessous pour définir votre nouveau mot de passe (ce lien expire dans <strong>1 heure</strong>) :</p>
+                      <p>Veuillez cliquer sur le bouton ci-dessous pour définir votre nouveau mot de passe (ce lien expire dans <strong>5 minutes</strong>) :</p>
                       <div style='text-align: center; margin: 25px 0;'>
                         <a href='" + resetLink + @"' style='display: inline-block; background: #059669; color: #ffffff; padding: 12px 26px; border-radius: 8px; text-decoration: none; font-weight: bold;'>Réinitialiser mon mot de passe</a>
                       </div>

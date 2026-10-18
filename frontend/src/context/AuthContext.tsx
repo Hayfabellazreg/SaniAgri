@@ -8,6 +8,8 @@ interface AuthContextType {
   isLoading: boolean;
   login: (email: string, password: string) => Promise<{ success: boolean; message?: string; role?: string }>;
   logout: () => Promise<void>;
+  markPasswordChanged: () => void;
+  updateUser: (user: User) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -59,6 +61,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const markPasswordChanged = () => {
+    setUser((prev) => (prev ? { ...prev, mustChangePassword: false } : null));
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -67,6 +73,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         login,
         logout,
+        markPasswordChanged,
+        updateUser: setUser,
       }}
     >
       {children}
