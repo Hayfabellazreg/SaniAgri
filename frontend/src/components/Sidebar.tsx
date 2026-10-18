@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -15,9 +16,22 @@ interface SidebarProps {
   onNavigate?: (item: string) => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'farmers', onNavigate }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'dashboard', onNavigate }) => {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [isCollapsed, setIsCollapsed] = useState(false);
+
+  const handleNavClick = (itemId: string) => {
+    if (onNavigate) {
+      onNavigate(itemId);
+      return;
+    }
+    if (itemId === 'dashboard') {
+      navigate('/');
+    } else if (itemId === 'farmers' || itemId === 'farms') {
+      navigate('/farmers');
+    }
+  };
 
   const isAdmin = user?.role !== 'Farmer';
 
@@ -163,7 +177,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'farmers', onNavi
             <li key={item.id}>
               <button
                 className={`sidebar-nav-item ${activeItem === item.id ? 'sidebar-nav-item-active' : ''}`}
-                onClick={() => onNavigate?.(item.id)}
+                onClick={() => handleNavClick(item.id)}
                 title={isCollapsed ? item.label : undefined}
               >
                 <span className="sidebar-nav-icon">{item.icon}</span>

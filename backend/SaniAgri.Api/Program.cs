@@ -190,6 +190,103 @@ if (app.Environment.IsDevelopment())
                 db.SaveChanges();
             }
 
+            // Seeding initial des fermiers et de leurs exploitations
+            if (!db.Farmers.Any())
+            {
+                var admin = db.Admins.FirstOrDefault();
+                var f1 = new Farmer
+                {
+                    FirstName = "Mohamed",
+                    LastName = "Ben Salem",
+                    Email = "mohamed.bensalem@agri.tn",
+                    PhoneNumber = "+216 98 123 456",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Farmer2026!"),
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow.AddDays(-30),
+                    UpdatedAt = DateTime.UtcNow
+                };
+                f1.Farms.Add(new Farm
+                {
+                    Name = "Domaine El Zaytouna",
+                    Location = "Kairouan",
+                    AreaHectares = 25.5,
+                    IsActive = true,
+                    AdminId = admin?.Id
+                });
+                f1.Farms.Add(new Farm
+                {
+                    Name = "Verger Bou Hajla",
+                    Location = "Kairouan",
+                    AreaHectares = 14.0,
+                    IsActive = true,
+                    AdminId = admin?.Id
+                });
+
+                var f2 = new Farmer
+                {
+                    FirstName = "Ahmed",
+                    LastName = "Trabelsi",
+                    Email = "ahmed.trabelsi@agri.tn",
+                    PhoneNumber = "+216 55 987 654",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Farmer2026!"),
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow.AddDays(-28),
+                    UpdatedAt = DateTime.UtcNow
+                };
+                f2.Farms.Add(new Farm
+                {
+                    Name = "Ferme Verte du Nord",
+                    Location = "Béja",
+                    AreaHectares = 40.0,
+                    IsActive = true,
+                    AdminId = admin?.Id
+                });
+
+                var f3 = new Farmer
+                {
+                    FirstName = "Fatma",
+                    LastName = "Gharbi",
+                    Email = "fatma.gharbi@agri.tn",
+                    PhoneNumber = "+216 22 345 678",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Farmer2026!"),
+                    IsActive = false,
+                    CreatedAt = DateTime.UtcNow.AddDays(-25),
+                    UpdatedAt = DateTime.UtcNow
+                };
+                f3.Farms.Add(new Farm
+                {
+                    Name = "Oasis El Baraka",
+                    Location = "Tozeur",
+                    AreaHectares = 12.0,
+                    IsActive = true,
+                    AdminId = admin?.Id
+                });
+
+                var f4 = new Farmer
+                {
+                    FirstName = "Khaled",
+                    LastName = "Mansour",
+                    Email = "khaled.mansour@agri.tn",
+                    PhoneNumber = "+216 29 456 789",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Farmer2026!"),
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow.AddDays(-20),
+                    UpdatedAt = DateTime.UtcNow
+                };
+                f4.Farms.Add(new Farm
+                {
+                    Name = "Domaine Sidi Thabet",
+                    Location = "Ariana",
+                    AreaHectares = 18.2,
+                    IsActive = true,
+                    AdminId = admin?.Id
+                });
+
+                db.Farmers.AddRange(f1, f2, f3, f4);
+                db.SaveChanges();
+                logger.LogInformation("🎉 [SaniAgri Seeding] 4 fermiers et 5 exploitations créés dans PostgreSQL.");
+            }
+
             break;
         }
         catch (Exception ex) when (attempt < maxRetries)

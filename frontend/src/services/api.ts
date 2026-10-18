@@ -15,7 +15,7 @@ api.interceptors.response.use(
   (error) => {
     // Si la session expire et qu'on n'est pas déjà sur la page de login
     if (error.response?.status === 401 && !window.location.pathname.includes('/login')) {
-      // Redirection transparente vers la page de login
+      localStorage.removeItem('saniagri_user_session');
       window.location.href = '/login';
     }
     return Promise.reject(error);

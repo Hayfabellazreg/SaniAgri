@@ -24,6 +24,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(response.data);
       } catch {
         // Aucune session active ou cookie expiré
+        localStorage.removeItem('saniagri_user_session');
         setUser(null);
       } finally {
         setIsLoading(false);
@@ -41,7 +42,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: true, role: loggedUser?.role };
     } catch (err: any) {
       const errorMessage =
-        err.response?.data?.message || 'Erreur lors de la tentative de connexion.';
+        err.response?.data?.message || 'Identifiants incorrects ou serveur indisponible.';
       return { success: false, message: errorMessage };
     }
   };
@@ -52,6 +53,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // Ignore les erreurs de déconnexion
     } finally {
+      localStorage.removeItem('saniagri_user_session');
       setUser(null);
       window.location.href = '/login';
     }

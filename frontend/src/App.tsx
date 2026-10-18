@@ -6,6 +6,7 @@ import { LoginPage } from './pages/LoginPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { FarmersDashboardPage } from './pages/FarmersDashboardPage';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { FarmerPortalPage } from './pages/FarmerPortalPage';
 
 // Composant de route protégée avec vérification de rôle
@@ -86,15 +87,28 @@ export default function App() {
               }
             />
 
-            {/* Dashboard Administrateur Protégé */}
+            {/* Dashboard Principal Administrateur (Sprint 1) */}
             <Route
               path="/"
+              element={
+                <ProtectedRoute requiredRole="Admin">
+                  <AdminDashboardPage />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Gestion des Exploitants Agricoles Protégée */}
+            <Route
+              path="/farmers"
               element={
                 <ProtectedRoute requiredRole="Admin">
                   <FarmersDashboardPage />
                 </ProtectedRoute>
               }
             />
+
+            {/* Alias /dashboard vers / */}
+            <Route path="/dashboard" element={<Navigate to="/" replace />} />
 
             {/* Espace Fermier Protégé */}
             <Route

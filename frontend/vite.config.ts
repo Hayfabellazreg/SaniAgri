@@ -15,6 +15,10 @@ export default defineConfig({
         target: 'http://backend:8080',
         changeOrigin: true,
       },
+      '/health': {
+        target: 'http://backend:8080',
+        changeOrigin: true,
+      },
       '/ai': {
         target: 'http://ai-service:8000',
         changeOrigin: true,
