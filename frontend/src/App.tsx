@@ -12,6 +12,7 @@ import { FarmerPortalPage } from './pages/FarmerPortalPage';
 import { FarmerSupportPage } from './pages/FarmerSupportPage';
 import { AdminSupportPage } from './pages/AdminSupportPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { CartographyPage } from './pages/CartographyPage';
 import { SupportProvider } from './context/SupportContext';
 
 // Composant de route protégée avec vérification de rôle et blocage si première connexion requise
@@ -149,6 +150,20 @@ export default function App() {
                     <FarmersDashboardPage />
                   </ProtectedRoute>
                 }
+              />
+
+              {/* Cartographie et Gestion des Exploitations & Parcelles */}
+              <Route
+                path="/exploitations"
+                element={
+                  <ProtectedRoute>
+                    <CartographyPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/cartography"
+                element={<Navigate to="/exploitations" replace />}
               />
 
               {/* Alias /dashboard vers / */}

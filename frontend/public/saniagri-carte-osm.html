@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SaniAgri – Carte & Cartographie des Parcelles</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f4f7f4;--panel:#ffffff;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;
+  --brand:#10b981;--brand-dark:#059669;--brand-light:rgba(16,185,129,0.12);
+  --bad:#ef4444;--warn:#f59e0b;--shadow:0 10px 30px rgba(0,0,0,0.15);
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#080d0a;--panel:#0e1711;--ink:#f0fdf4;--muted:#94a3b8;--line:rgba(34,197,94,0.18);
+    --brand:#10b981;--brand-dark:#047857;--brand-light:rgba(16,185,129,0.15);
+    --bad:#ef4444;--warn:#f59e0b;--shadow:0 10px 30px rgba(0,0,0,0.5);
+  }
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+button,input,select{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:370px 1fr;height:100%}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;z-index:20}
+.brand{padding:16px 20px 12px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}
+.brand-icon{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--brand),var(--brand-dark));display:grid;place-items:center;font-size:20px}
+.brand-text b{display:block;font-size:17px;font-weight:800;line-height:1.2}
+.brand-text small{color:var(--muted);font-size:12px;font-weight:600}
+.primary{background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:700;font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.primary:hover{opacity:0.92}
+.ghost{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-weight:600;font-size:13px;cursor:pointer}
+.danger{background:none;border:1px solid var(--bad);color:var(--bad);border-radius:10px;padding:9px 14px;font-weight:600;font-size:13px;cursor:pointer}
+.add{margin:14px 18px 10px}
+.search{margin:0 18px 10px}
+.search input,.fld input,.fld select,.srow input,.srow select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:13px;outline:none}
+.search input:focus,.fld input:focus,.fld select:focus{border-color:var(--brand)}
+.tabs{display:flex;margin:0 18px 10px;background:var(--bg);border-radius:10px;padding:3px;border:1px solid var(--line)}
+.tabs button{flex:1;border:0;background:none;padding:7px 4px;border-radius:7px;font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer}
+.tabs button.on{background:var(--panel);color:var(--brand);box-shadow:0 1px 4px rgba(0,0,0,0.15)}
+.sec{padding:0 18px 6px;font-size:11px;color:var(--muted);font-weight:800;letter-spacing:0.04em;display:flex;justify-content:space-between}
+.list{overflow-y:auto;flex:1;padding:0 12px 10px;min-height:100px}
+.zone{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;cursor:pointer;border:1px solid var(--line);margin-bottom:6px;background:var(--panel);transition:all .15s}
+.zone:hover{border-color:var(--brand);transform:translateY(-1px)}
+.zone.active{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-light)}
+.dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.zone-info{flex:1;min-width:0}
+.zone-info b{font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zone-info span{font-size:11.5px;color:var(--muted);display:block;margin-top:2px}
+.zone-val{font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:var(--bg);white-space:nowrap}
+.zone button{border:0;background:none;cursor:pointer;font-size:15px;color:var(--muted);padding:4px}
+.layers{border-top:1px solid var(--line);padding:12px 18px;display:grid;gap:8px;font-size:13px}
+.layers label{display:flex;justify-content:space-between;align-items:center;cursor:pointer;font-weight:600}
+.layers input[type="checkbox"]{accent-color:var(--brand)}
+.base{display:flex;gap:8px}
+.base button{flex:1;padding:7px;border:1px solid var(--line);background:var(--bg);border-radius:8px;font-size:12.5px;cursor:pointer;font-weight:700}
+.base button.on{border-color:var(--brand);color:var(--brand);background:var(--brand-light)}
+.link{background:none;border:0;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer;justify-self:start;padding:0}
+main{position:relative;min-height:0}
+#map{position:absolute;inset:0}
+.card{position:absolute;background:rgba(14,23,17,0.88);backdrop-filter:blur(8px);border-radius:12px;box-shadow:var(--shadow);z-index:500;color:#fff;border:1px solid rgba(255,255,255,0.12)}
+@media(prefers-color-scheme:light){.card{background:rgba(255,255,255,0.92);color:#0f172a;border-color:rgba(0,0,0,0.1)}}
+.weather{top:14px;right:14px;padding:10px 14px;display:flex;gap:12px;align-items:center}
+.weather big{font-size:24px;font-weight:800;line-height:1}.weather small{display:block;opacity:0.8;font-size:11.5px;margin-top:2px}
+.legend{left:14px;bottom:24px;padding:10px 14px;font-size:12px;display:grid;gap:5px}
+.legend div{display:flex;align-items:center;gap:8px;font-weight:600}.legend i{width:14px;height:14px;border-radius:3px}
+.fab{position:absolute;z-index:500;top:14px;left:50%;transform:translateX(-50%);box-shadow:var(--shadow);padding:10px 20px;border-radius:99px}
+.editing .fab,.editing .weather{display:none}
+
+/* Drawer d'édition : 450px aéré */
+.editor{display:none;top:14px;right:14px;width:450px;max-height:calc(100% - 28px);overflow-y:auto;padding:16px 20px;z-index:600;border-radius:16px}
+.editing .editor{display:block}
+.editor-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.editor-hdr h2{margin:0;font-size:18px;font-weight:800}
+.editor-hdr button{background:none;border:1px solid var(--line);border-radius:6px;width:28px;height:28px;cursor:pointer}
+.sum{background:var(--brand-light);color:var(--brand);border:1px solid var(--brand);border-radius:8px;padding:8px 12px;font-size:12.5px;margin-bottom:12px;font-weight:700}
+.fld{display:grid;gap:4px;margin-bottom:10px;font-size:12.5px;color:var(--muted);font-weight:700}
+.fld input[type=range]{padding:0;accent-color:var(--brand);cursor:pointer}
+.row{display:flex;border:1px solid var(--line);background:var(--bg);border-radius:8px;overflow:hidden}
+.row input{flex:1;border:0;padding:8px;background:none;min-width:0}
+.row select{width:60px;border:0;border-left:1px solid var(--line);background:none;font-weight:700;color:var(--brand)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sh{display:flex;justify-content:space-between;align-items:center;margin:14px 0 6px;font-weight:800;font-size:13px;border-top:1px solid var(--line);padding-top:10px}
+.sh button{padding:4px 8px;font-size:12px}
+.srow{display:grid;grid-template-columns:1fr 130px 28px;gap:6px;align-items:center;margin-bottom:6px;padding:6px 8px;background:var(--bg);border-radius:8px;border:1px solid var(--line)}
+.srow small{grid-column:1/-1;color:var(--muted);font-size:11px;font-family:monospace}
+.ic{border:1px solid var(--line);background:var(--panel);border-radius:6px;height:28px;cursor:pointer;display:grid;place-items:center}
+.ic.del:hover{background:var(--bad);color:#fff}
+.err{color:var(--bad);font-size:12px;font-weight:700;margin:8px 0;padding:6px 10px;background:rgba(239,68,68,0.1);border-radius:6px;display:none}
+.err.on{display:block}
+.acts{display:flex;gap:8px;margin-top:12px}.acts .primary{flex:1}
+.map-badge{background:rgba(14,23,17,0.85);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,0.25);border-radius:99px;padding:3px 10px;color:#fff;font-weight:800;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap;transform:translate(-50%,-50%)}
+.map-badge.active{background:#10b981;border-color:#fff}
+.dim-tag{position:absolute;transform:translate(-50%,-50%);background:#10b981;color:#fff;font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.sensor-pin{width:24px;height:24px;border-radius:50%;background:#fff;border:2.5px solid #10b981;display:grid;place-items:center;font-size:11px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.3)}
+.sensor-pin.drag{border-color:#2563eb;background:#eff6ff;cursor:grab}
+.center-box{width:22px;height:22px;background:#fff;border:3px solid #10b981;border-radius:5px;cursor:move;box-shadow:0 2px 8px rgba(0,0,0,0.4)}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+ <aside>
+  <div class="brand">
+    <div class="brand-icon">🌱</div>
+    <div class="brand-text"><b>SaniAgri Map</b><small>Sania : El Ktanine · Ksour Essef, Mahdia</small></div>
+  </div>
+  <button class="primary add" id="addBtn">+ Ajouter une zone</button>
+  <div class="search"><input id="q" type="search" placeholder="Rechercher une parcelle, culture..."></div>
+  <div class="tabs" id="tabs"><button data-m="health" class="on">🌿 Santé</button><button data-m="irrig">💧 Irrigation</button><button data-m="yield">🌾 Rendement</button></div>
+  <div class="sec"><span id="count">0 parcelle</span><span>SUPERFICIE</span></div>
+  <div class="list" id="list"></div>
+  <div class="layers">
+   <label>Capteurs IoT ESP32 <input type="checkbox" id="lSensors" checked></label>
+   <label>Noms et surfaces <input type="checkbox" id="lNames" checked></label>
+   <div class="base"><button data-b="sat" class="on">Satellite (Esri)</button><button data-b="osm">Plan OSM</button></div>
+   <button class="link" id="reset">↺ Recentrer sur la Sania (35.398105, 10.989880)</button>
+  </div>
+ </aside>
+ <main>
+  <div id="map"></div>
+  <button class="primary fab" id="fab">+ Ajouter une zone</button>
+  <div class="card weather"><div style="font-size:28px">⛅</div><div><big>24°C</big><small>El Ktanine · Ksour Essef (Mahdia)</small></div></div>
+  <div class="card legend" id="legend"></div>
+  <div class="card editor" id="editor"></div>
+ </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+const O=[35.398105,10.989880],LAT=111320,KEY="saniagri-zones-mahdia-v1";
+const lngM=lat=>LAT*Math.cos(lat*Math.PI/180);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const toLL=(c,dx,dy,rot)=>{const r=rot*Math.PI/180,x=dx*Math.cos(r)-dy*Math.sin(r),y=dx*Math.sin(r)+dy*Math.cos(r);return[c[0]+y/LAT,c[1]+x/lngM(c[0])]};
+const fromLL=(c,ll,rot)=>{const r=rot*Math.PI/180,x=(ll[1]-c[1])*lngM(c[0]),y=(ll[0]-c[0])*LAT;return[x*Math.cos(r)+y*Math.sin(r),-x*Math.sin(r)+y*Math.cos(r)]};
+const corners=z=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>toLL(z.center,a*z.w/2,b*z.h/2,z.rot));
+const sLL=(z,s)=>toLL(z.center,s.dx,s.dy,z.rot);
+const clampS=(z,s)=>{s.dx=clamp(s.dx,-z.w/2+5,z.w/2-5);s.dy=clamp(s.dy,-z.h/2+5,z.h/2-5)};
+const nf=(v,d=1)=>v.toLocaleString("fr-FR",{maximumFractionDigits:d});
+const fmtLen=m=>m>=1000?nf(m/1000,2)+" km":nf(m,0)+" m";
+const fmtHa=a=>nf(a/1e4,2)+" ha";
+const fmtArea=a=>fmtHa(a)+" ("+nf(a,0)+" m²)";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const coord=ll=>ll[0].toFixed(5)+", "+ll[1].toFixed(5);
+const TYPES=["Humidité du sol","Température & Climat","pH du sol","Niveau d'eau / Débit"];
+const ICONS={"Humidité du sol":"💧","Température & Climat":"🌡️","pH du sol":"🧪","Niveau d'eau / Débit":"🌊"};
+
+const demo=()=>[
+  {id:1,name:"Parcelle A1 — Nord",crop:"Tomates",center:[36.4682,10.7185],w:240,h:180,rot:12,status:"sain",disease:"Aucune",conf:98,moist:62,irr:"Goutte à goutte",yield:82,sensors:[{id:"s11",name:"Sonde Sol A1-1",type:TYPES[0],dx:-60,dy:30},{id:"s12",name:"Climat A1-2",type:TYPES[1],dx:50,dy:-20}]},
+  {id:2,name:"Parcelle A2 — Nord-Est",crop:"Tomates",center:[36.4685,10.7245],w:250,h:180,rot:12,status:"alerte",disease:"Mildiou (début)",conf:87,moist:72,irr:"Arrêtée",yield:64,sensors:[{id:"s21",name:"Sonde Sol A2-1",type:TYPES[0],dx:-50,dy:0}]},
+  {id:3,name:"Parcelle B1 — Ouest",crop:"Pommes de terre",center:[36.4645,10.7180],w:260,h:170,rot:15,status:"malade",disease:"Alternariose",conf:94,moist:44,irr:"Aspersion",yield:42,sensors:[{id:"s31",name:"Sonde Sol B1-1",type:TYPES[0],dx:-60,dy:30}]},
+  {id:4,name:"Parcelle B2 — Centre",crop:"Poivrons",center:[36.4648,10.7240],w:250,h:175,rot:15,status:"sain",disease:"Aucune",conf:96,moist:55,irr:"Goutte à goutte",yield:76,sensors:[{id:"s41",name:"Sonde Sol B2-1",type:TYPES[0],dx:0,dy:0}]},
+  {id:5,name:"Parcelle C1 — Sud-Ouest",crop:"Maïs doux",center:[36.4608,10.7185],w:260,h:190,rot:18,status:"alerte",disease:"Stress hydrique",conf:88,moist:32,irr:"Urgente requise",yield:56,sensors:[{id:"s51",name:"Sonde Sol C1-1",type:TYPES[0],dx:-50,dy:30}]},
+  {id:6,name:"Parcelle C2 — Sud-Est",crop:"Agrumes",center:[36.4612,10.7248],w:270,h:195,rot:18,status:"sain",disease:"Aucune",conf:99,moist:58,irr:"Micro-jet",yield:90,sensors:[{id:"s61",name:"Sonde Sol C2-1",type:TYPES[0],dx:0,dy:20}]}
+];
+
+let zones;
+try{zones=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!Array.isArray(zones)||!zones.length)zones=demo();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(zones))}catch(e){}};
+
+const COL={sain:"#10b981",alerte:"#f59e0b",malade:"#ef4444"};
+const MODES={
+ health:{legend:[["#10b981","Sain"],["#f59e0b","À surveiller"],["#ef4444","Malade"]],color:z=>COL[z.status],val:z=>z.disease&&z.disease!=="Aucune"?z.disease:"Sain"},
+ irrig:{legend:[["#60a5fa","Sec (< 40%)"],["#2563eb","Optimal (40–65%)"],["#1e3a8a","Humide (> 65%)"]],color:z=>z.moist<40?"#60a5fa":z.moist<=65?"#2563eb":"#1e3a8a",val:z=>z.moist+"%"},
+ yield:{legend:[["#bbf7d0","< 50 q/ha"],["#4ade80","50–75 q/ha"],["#15803d","> 75 q/ha"]],color:z=>z.yield<50?"#bbf7d0":z.yield<=75?"#4ade80":"#15803d",val:z=>z.yield+" q/ha"}};
+let mode="health",filter="",draft=null,selId=null;
+
+const map=L.map("map",{zoomControl:false}).setView(O,16);
+L.control.zoom({position:"bottomright"}).addTo(map);
+const osm=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
+const sat=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:"Imagery © Esri"});
+const gZ=L.layerGroup().addTo(map),gN=L.layerGroup().addTo(map),gS=L.layerGroup().addTo(map),dg=L.layerGroup().addTo(map);
+const polys={};
+
+function render(){
+ const M=MODES[mode];gZ.clearLayers();gN.clearLayers();gS.clearLayers();
+ zones.forEach(z=>{
+  if(draft&&draft.id===z.id)return;
+  const isS=selId===z.id;
+  const p=L.polygon(corners(z),{weight:isS?3.5:2,color:"#fff",fillColor:M.color(z),fillOpacity:isS?.75:.62}).addTo(gZ);
+  p.on("click",()=>openZone(z.id));polys[z.id]=p;
+  L.marker(z.center,{interactive:false,icon:L.divIcon({className:"",html:`<div class="map-badge ${isS?"active":""}"><span style="width:7px;height:7px;border-radius:50%;background:${M.color(z)}"></span><b>${esc(z.name)}</b><span style="opacity:.8">${fmtHa(z.w*z.h)}</span></div>`,iconSize:[0,0]})}).addTo(gN);
+  z.sensors.forEach(s=>L.marker(sLL(z,s),{icon:L.divIcon({className:"",html:`<div class="sensor-pin" title="${esc(s.name)}">${ICONS[s.type]||"📡"}</div>`,iconSize:[24,24]})}).bindTooltip(`<b>${esc(s.name)}</b><br>${coord(sLL(z,s))}`).addTo(gS));
+ });
+ document.getElementById("legend").innerHTML=M.legend.map(l=>`<div><i style="background:${l[0]}"></i>${l[1]}</div>`).join("");
+ const list=zones.filter(z=>(z.name+z.crop).toLowerCase().includes(filter));
+ document.getElementById("count").textContent=list.length+" parcelle"+(list.length>1?"s":"");
+ document.getElementById("list").innerHTML=list.map(z=>`
+  <div class="zone ${selId===z.id?"active":""}" onclick="openZone(${z.id})">
+    <div class="dot" style="background:${M.color(z)}"></div>
+    <div class="zone-info"><b>${esc(z.name)}</b><span>${esc(z.crop)} · ${fmtLen(z.w)} × ${fmtLen(z.h)} · ${z.sensors.length} capteur${z.sensors.length>1?"s":""}</span></div>
+    <div class="zone-val">${esc(M.val(z))}</div>
+    <button onclick="event.stopPropagation();startEdit(${z.id})" title="Modifier">✎</button>
+  </div>
+ `).join("")||'<p style="padding:16px;color:var(--muted);font-size:13px;text-align:center">Aucune parcelle trouvée.</p>';
+}
+
+function openZone(id){
+ selId=id;const z=zones.find(x=>x.id===id);if(!z||!polys[id])return;render();
+ map.flyTo(z.center,17,{duration:.6});
+}
+
+function removeZone(id){
+ const z=zones.find(x=>x.id===id);if(!z||!confirm("Supprimer "+z.name+" ?"))return;
+ zones=zones.filter(x=>x.id!==id);save();closeEdit();render();
+}
+
+let dPoly,dLab,dW,dH,dC,dS={};
+const $=id=>document.getElementById(id);
+function startEdit(id){
+ const z=id?zones.find(x=>x.id===id):null;
+ draft=z?JSON.parse(JSON.stringify(z)):{id:Date.now(),name:"Nouvelle Parcelle",crop:"Tomates",center:[map.getCenter().lat,map.getCenter().lng],w:220,h:160,rot:15,status:"sain",disease:"Aucune",conf:95,moist:55,irr:"Goutte à goutte",yield:75,sensors:[]};
+ if(!z)draft.sensors.push({id:"s"+Date.now(),name:"Sonde Sol 1",type:TYPES[0],dx:-30,dy:20});
+ $("app").classList.add("editing");buildDraft();buildEditor();render();
+}
+
+function buildDraft(){
+ dg.clearLayers();dS={};
+ dPoly=L.polygon(corners(draft),{color:"#10b981",weight:3,dashArray:"8 6",fillColor:"#34d399",fillOpacity:.45,interactive:false}).addTo(dg);
+ dW=L.marker(draft.center,{interactive:false,icon:L.divIcon({className:"",html:"",iconSize:[0,0]})}).addTo(dg);
+ dH=L.marker(draft.center,{interactive:false,icon:L.divIcon({className:"",html:"",iconSize:[0,0]})}).addTo(dg);
+ dC=L.marker(draft.center,{draggable:true,zIndexOffset:1000,icon:L.divIcon({className:"",html:'<div class="center-box" title="Déplacer"></div>',iconSize:[22,22]})}).addTo(dg);
+ dC.on("drag",e=>{const p=e.target.getLatLng();draft.center=[p.lat,p.lng];refresh(true)});
+ draft.sensors.forEach(addM);refresh();
+}
+function addM(s){
+ const m=L.marker(sLL(draft,s),{draggable:true,zIndexOffset:1100,icon:L.divIcon({className:"",html:`<div class="sensor-pin drag">${ICONS[s.type]||"📡"}</div>`,iconSize:[24,24]})}).addTo(dg);
+ dS[s.id]=m;m.on("drag",e=>{const p=e.target.getLatLng(),[dx,dy]=fromLL(draft.center,[p.lat,p.lng],draft.rot);s.dx=dx;s.dy=dy;clampS(draft,s);updCo(s)});
+ m.on("dragend",()=>m.setLatLng(sLL(draft,s)));
+}
+function updCo(s){const e=document.querySelector(`.srow[data-id="${s.id}"] small`);if(e)e.textContent="Position : "+coord(sLL(draft,s))}
+function refresh(skipC){
+ const d=draft;dPoly.setLatLngs(corners(d));
+ dW.setLatLng(toLL(d.center,0,d.h/2,d.rot)).setIcon(L.divIcon({className:"",html:`<div class="dim-tag">↔ ${fmtLen(d.w)}</div>`,iconSize:[0,0]}));
+ dH.setLatLng(toLL(d.center,d.w/2,0,d.rot)).setIcon(L.divIcon({className:"",html:`<div class="dim-tag">↕ ${fmtLen(d.h)}</div>`,iconSize:[0,0]}));
+ if(!skipC)dC.setLatLng(d.center);
+ d.sensors.forEach(s=>{if(dS[s.id])dS[s.id].setLatLng(sLL(d,s))});
+ const e=$("e_sum");if(e)e.textContent=`📐 ${fmtLen(d.w)} × ${fmtLen(d.h)} · ${fmtArea(d.w*d.h)}`;
+}
+
+function buildEditor(){
+ const d=draft,wu=d.w>=1000?"km":"m",hu=d.h>=1000?"km":"m";
+ $("editor").innerHTML=`
+  <div class="editor-hdr"><h2>${d.id?"Modifier la zone":"Ajouter une zone"}</h2><button onclick="closeEdit()">✕</button></div>
+  <div class="sum" id="e_sum"></div>
+  <label class="fld">Nom de la parcelle<input id="e_name" value="${esc(d.name)}"></label>
+  <label class="fld">Culture<input id="e_crop" value="${esc(d.crop)}"></label>
+  <div class="two">
+   <div class="fld">Largeur<div class="row"><input id="e_w" type="number" step="any" value="${wu==="km"?d.w/1000:d.w}"><select id="e_wu"><option value="m"${wu==="m"?" selected":""}>m</option><option value="km"${wu==="km"?" selected":""}>km</option></select></div></div>
+   <div class="fld">Hauteur<div class="row"><input id="e_h" type="number" step="any" value="${hu==="km"?d.h/1000:d.h}"><select id="e_hu"><option value="m"${hu==="m"?" selected":""}>m</option><option value="km"${hu==="km"?" selected":""}>km</option></select></div></div>
+  </div>
+  <label class="fld">Orientation géographique : <span id="e_rotv">${d.rot}°</span><input id="e_rot" type="range" min="0" max="179" value="${d.rot}"></label>
+  <div class="two">
+   <label class="fld">État<select id="e_status"><option value="sain"${d.status==="sain"?" selected":""}>🟢 Sain</option><option value="alerte"${d.status==="alerte"?" selected":""}>🟠 À surveiller</option><option value="malade"${d.status==="malade"?" selected":""}>🔴 Malade</option></select></label>
+   <label class="fld">Maladie<input id="e_dis" value="${esc(d.disease)}"></label>
+  </div>
+  <label class="fld">Humidité du sol : <span id="e_mv">${d.moist}%</span><input id="e_moist" type="range" min="0" max="100" value="${d.moist}"></label>
+  <div class="two">
+   <label class="fld">Irrigation<input id="e_irr" value="${esc(d.irr)}"></label>
+   <label class="fld">Rendement (q/ha)<input id="e_yield" type="number" value="${d.yield}"></label>
+  </div>
+  <div class="sh"><span>Capteurs IoT (${d.sensors.length})</span><button class="ghost" onclick="addSens()">+ Capteur</button></div>
+  <div id="e_sens"></div>
+  <div class="err" id="e_err"></div>
+  <div class="acts"><button class="primary" onclick="saveDraft()">💾 Enregistrer</button><button class="ghost" onclick="closeEdit()">Annuler</button>${d.id?`<button class="danger" onclick="removeZone(${d.id})">Supprimer</button>`:""}</div>
+ `;
+ renderSens();refresh();
+ const upd=()=>{const wM=parseFloat($("e_w").value)||0,wu=$("e_wu").value,hM=parseFloat($("e_h").value)||0,hu=$("e_hu").value;draft.w=wu==="km"?wM*1000:wM;draft.h=hu==="km"?hM*1000:hM;refresh()};
+ ["e_w","e_h","e_wu","e_hu"].forEach(x=>$(x).addEventListener("input",upd));
+ $("e_name").oninput=e=>{draft.name=e.target.value;refresh()};
+ $("e_crop").oninput=e=>draft.crop=e.target.value;
+ $("e_rot").oninput=e=>{draft.rot=+e.target.value;$("e_rotv").textContent=draft.rot+"°";refresh()};
+ $("e_status").onchange=e=>draft.status=e.target.value;
+ $("e_dis").oninput=e=>draft.disease=e.target.value;
+ $("e_moist").oninput=e=>{draft.moist=+e.target.value;$("e_mv").textContent=draft.moist+"%"};
+ $("e_irr").oninput=e=>draft.irr=e.target.value;
+ $("e_yield").oninput=e=>draft.yield=+e.target.value;
+}
+
+function renderSens(){
+ $("e_sens").innerHTML=draft.sensors.map((s,i)=>`
+  <div class="srow" data-id="${s.id}">
+   <input value="${esc(s.name)}" oninput="draft.sensors[${i}].name=this.value">
+   <select onchange="draft.sensors[${i}].type=this.value;buildDraft()">${TYPES.map(t=>`<option value="${t}"${t===s.type?" selected":""}>${ICONS[t]||""} ${t}</option>`).join("")}</select>
+   <button class="ic del" onclick="delSens('${s.id}')">✕</button>
+   <small>Position : ${coord(sLL(draft,s))}</small>
+  </div>
+ `).join("");
+}
+
+function addSens(){const i=draft.sensors.length+1;const s={id:"s"+Date.now(),name:"Capteur "+i,type:TYPES[0],dx:(i%2?30:-30),dy:(i%2?20:-20)};draft.sensors.push(s);addM(s);renderSens();refresh()}
+function delSens(id){draft.sensors=draft.sensors.filter(s=>s.id!==id);if(dS[id])dg.removeLayer(dS[id]);delete dS[id];renderSens();refresh()}
+function saveDraft(){
+ if(!draft.name.trim()||draft.w<1||draft.h<1||!draft.sensors.length){$("e_err").textContent="Vérifiez le nom, les dimensions et ajoutez au moins un capteur.";$("e_err").classList.add("on");return}
+ const idx=zones.findIndex(z=>z.id===draft.id);if(idx>=0)zones[idx]=draft;else zones.unshift(draft);
+ save();closeEdit();openZone(draft.id);
+}
+function closeEdit(){draft=null;dg.clearLayers();$("app").classList.remove("editing");render()}
+map.on("click",e=>{if(draft){draft.center=[e.latlng.lat,e.latlng.lng];refresh()}});
+
+$("addBtn").onclick=$("fab").onclick=()=>startEdit(null);
+$("tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;mode=b.dataset.m;document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x===b));render()};
+$("q").oninput=e=>{filter=e.target.value.toLowerCase();render()};
+[["lSensors",gS],["lNames",gN]].forEach(([id,l])=>$(id).onchange=e=>e.target.checked?l.addTo(map):map.removeLayer(l));
+document.querySelector(".base").onclick=e=>{const b=e.target.closest("button");if(!b)return;document.querySelectorAll(".base button").forEach(x=>x.classList.toggle("on",x===b));if(b.dataset.b==="sat"){map.removeLayer(osm);sat.addTo(map).bringToBack()}else{map.removeLayer(sat);osm.addTo(map).bringToBack()}};
+$("reset").onclick=()=>{if(confirm("Rétablir les zones de démonstration ?")){zones=demo();save();map.setView(O,16);render()}};
+
+render();
+</script>
+</body>
+</html>
