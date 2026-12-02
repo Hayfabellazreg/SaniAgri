@@ -126,10 +126,9 @@ public class AuthController : ControllerBase
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == request.Email.ToLower());
 
-        // Pour des raisons de sécurité, ne pas divulguer si l'adresse email existe ou pas
         if (user == null)
         {
-            return Ok(new ForgotPasswordResponse("Si cette adresse correspond à un compte SaniAgri, un lien de réinitialisation a été envoyé."));
+            return NotFound(new MessageResponse("Aucun compte SaniAgri n'est associé à cette adresse email."));
         }
 
         // Génération d'un token aléatoire cryptographiquement sécurisé

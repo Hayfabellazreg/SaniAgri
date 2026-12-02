@@ -16,7 +16,7 @@ import api from '../services/api';
 import { Sidebar } from '../components/Sidebar';
 import { FarmerModal } from '../components/FarmerModal';
 import { Toast, ToastProps } from '../components/Toast';
-import { Farmer, CreateFarmerInput } from '../types/farmer';
+import { Farmer, CreateFarmerInput, UpdateFarmerInput } from '../types/farmer';
 
 interface ServiceHealth {
   name: string;
@@ -402,21 +402,22 @@ export const AdminDashboardPage: React.FC = () => {
   });
 
   // Gestion création rapide de fermier
-  const handleCreateFarmer = async (formData: CreateFarmerInput): Promise<boolean> => {
+  const handleCreateFarmer = async (formData: CreateFarmerInput | UpdateFarmerInput): Promise<boolean> => {
+    const data = formData as CreateFarmerInput;
     try {
       const response = await api.post<Farmer>('/farmers', {
-        firstName: formData.firstName,
-        lastName: formData.lastName,
-        email: formData.email,
-        phoneNumber: formData.phoneNumber,
-        password: formData.password,
-        initialFarmName: formData.initialFarmName,
-        initialFarmLocation: formData.initialFarmLocation,
-        initialFarmArea: formData.initialFarmArea,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        email: data.email,
+        phoneNumber: data.phoneNumber,
+        password: data.password,
+        initialFarmName: data.initialFarmName,
+        initialFarmLocation: data.initialFarmLocation,
+        initialFarmArea: data.initialFarmArea,
       });
 
       setFarmers((prev) => [response.data, ...prev]);
-      showToast(`Le fermier ${formData.firstName} ${formData.lastName} a été créé avec succès !`, 'success');
+      showToast(`Le fermier ${data.firstName} ${data.lastName} a été créé avec succès !`, 'success');
       return true;
     } catch (err: any) {
       const message = err.response?.data?.message || 'Erreur lors de la création du fermier.';

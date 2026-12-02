@@ -227,6 +227,7 @@ public class AppDbContext : DbContext
             e.ToTable("AgricultureTasks");
             e.HasKey(t => t.Id);
             e.Property(t => t.Titre).IsRequired().HasMaxLength(300);
+            e.Property(t => t.Description).HasMaxLength(1000);
             e.Property(t => t.Statut).HasMaxLength(50);
             e.HasIndex(t => new { t.FarmerId, t.Statut });
         });

@@ -22,9 +22,13 @@ export const ForgotPasswordPage: React.FC = () => {
       });
       setMessage(response.data.message);
     } catch (err: any) {
-      setError(
-        err.response?.data?.message || 'Erreur lors de la demande de réinitialisation.'
-      );
+      if (err.response?.status === 404) {
+        setError("Ce compte n'existe pas. Vérifiez l'adresse email saisie.");
+      } else {
+        setError(
+          err.response?.data?.message || 'Erreur lors de la demande de réinitialisation.'
+        );
+      }
     } finally {
       setIsLoading(false);
     }

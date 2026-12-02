@@ -13,6 +13,9 @@ using SaniAgri.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// ── QuestPDF Community License ────────────────────────────────
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+
 // ── Database ─────────────────────────────────────────────────
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));

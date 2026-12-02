@@ -13,6 +13,10 @@ import { FarmerSupportPage } from './pages/FarmerSupportPage';
 import { AdminSupportPage } from './pages/AdminSupportPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { CartographyPage } from './pages/CartographyPage';
+import { SensorsPage } from './pages/SensorsPage';
+import { AlertsPage } from './pages/AlertsPage';
+import { HistoryPage } from './pages/HistoryPage';
+import { CalendarPage } from './pages/CalendarPage';
 import { SupportProvider } from './context/SupportContext';
 
 // Composant de route protégée avec vérification de rôle et blocage si première connexion requise
@@ -205,6 +209,40 @@ export default function App() {
                 element={
                   <ProtectedRoute requiredRole="Farmer">
                     <FarmerPortalPage />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Sprint 3 — Pages Fermier IoT */}
+              <Route
+                path="/farmer/sensors"
+                element={
+                  <ProtectedRoute requiredRole="Farmer">
+                    <SensorsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/farmer/alerts"
+                element={
+                  <ProtectedRoute requiredRole="Farmer">
+                    <AlertsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/farmer/history"
+                element={
+                  <ProtectedRoute requiredRole="Farmer">
+                    <HistoryPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/farmer/calendar"
+                element={
+                  <ProtectedRoute requiredRole="Farmer">
+                    <CalendarPage />
                   </ProtectedRoute>
                 }
               />

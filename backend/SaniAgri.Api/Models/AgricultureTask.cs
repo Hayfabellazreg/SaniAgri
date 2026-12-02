@@ -4,6 +4,7 @@ public class AgricultureTask
 {
     public Guid     Id           { get; set; } = Guid.NewGuid();
     public string   Titre        { get; set; } = string.Empty;
+    public string?  Description  { get; set; }
     public DateTime? DateLimite  { get; set; }
     public bool     Rappel       { get; set; } = false;
     public string   Statut       { get; set; } = "en_attente"; // "en_attente" | "en_cours" | "termine"

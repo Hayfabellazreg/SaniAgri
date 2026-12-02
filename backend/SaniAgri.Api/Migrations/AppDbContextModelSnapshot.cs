@@ -34,6 +34,10 @@ namespace SaniAgri.Api.Migrations
                     b.Property<DateTime?>("DateLimite")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<Guid?>("DiagnosticId")
                         .HasColumnType("uuid");
 

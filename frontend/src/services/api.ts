@@ -19,7 +19,9 @@ api.interceptors.response.use(
     const currentPath = window.location.pathname;
     const isPublicRoute = publicRoutes.some((route) => currentPath.startsWith(route));
 
-    if (error.response?.status === 401 && !isPublicRoute) {
+    const isMockSession = Boolean(localStorage.getItem('saniagri_mock_session'));
+
+    if (error.response?.status === 401 && !isPublicRoute && !isMockSession) {
       localStorage.removeItem('saniagri_user_session');
       window.location.href = '/login';
     }
