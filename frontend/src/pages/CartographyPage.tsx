@@ -5,12 +5,19 @@ import { Farmer } from '../types/farmer';
 import api from '../services/api';
 
 // Types pour la cartographie
+export type SensorMapStatus = 'connected' | 'disconnected' | 'low_battery' | 'inactive';
+
 export interface SensorNode {
   id: string;
+  sensorId?: string;
   name: string;
   type: string;
-  dx: number; // Décalage en mètres par rapport au centre de la parcelle
-  dy: number;
+  dx: number; // Position X en mètres par rapport au centre de la parcelle
+  dy: number; // Position Y en mètres par rapport au centre de la parcelle
+  status?: SensorMapStatus;
+  batteryAvailable?: boolean;
+  batteryLevel?: number | null;
+  lastValue?: string;
 }
 
 export interface ZoneFeature {
@@ -34,10 +41,66 @@ export interface ZoneFeature {
 
 // Coordonnées de base par exploitant
 export const SANIA_DEFAULT_COORDS: [number, number] = [35.398105, 10.98988];
-const STORAGE_KEY = 'saniagri-zones-mahdia-v2';
+const STORAGE_KEY = 'saniagri-zones-mahdia-v3';
 const LAT_M = 111320;
 const lngM = (lat: number) => LAT_M * Math.cos((lat * Math.PI) / 180);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+const SENSOR_STATUS_META: Record<
+  SensorMapStatus,
+  { label: string; color: string; bgLight: string }
+> = {
+  connected: {
+    label: 'Connecté et opérationnel',
+    color: '#10b981', // Vert
+    bgLight: 'rgba(16, 185, 129, 0.16)',
+  },
+  disconnected: {
+    label: 'Déconnecté',
+    color: '#ef4444', // Rouge
+    bgLight: 'rgba(239, 68, 68, 0.16)',
+  },
+  low_battery: {
+    label: 'Batterie faible ou anomalie',
+    color: '#f59e0b', // Orange
+    bgLight: 'rgba(245, 158, 11, 0.16)',
+  },
+  inactive: {
+    label: 'Inactif',
+    color: '#64748b', // Gris
+    bgLight: 'rgba(100, 116, 139, 0.16)',
+  },
+};
+
+const getSensorIconSvg = (type: string): string => {
+  const t = type.toLowerCase();
+  if (t.includes('humidité') || t.includes('sol')) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>`;
+  }
+  if (t.includes('temp') || t.includes('climat')) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>`;
+  }
+  if (t.includes('ph') || t.includes('qualit')) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-4.5 9A2 2 0 0 0 7.3 21h9.4a2 2 0 0 0 1.8-3L14 9V3"/></svg>`;
+  }
+  if (t.includes('débit') || t.includes('eau')) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg>`;
+  }
+  if (t.includes('pluie')) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/><line x1="8" y1="13" x2="8" y2="21"/><line x1="16" y1="13" x2="16" y2="21"/><line x1="12" y1="15" x2="12" y2="23"/></svg>`;
+  }
+  if (t.includes('flamme') || t.includes('incendie')) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>`;
+};
+
+const formatNodeBattery = (s: SensorNode): string => {
+  if (!s.batteryAvailable || s.batteryLevel === null || s.batteryLevel === undefined) {
+    return 'Non disponible';
+  }
+  return `${s.batteryLevel} %`;
+};
 
 // Transformations géométriques (mètres <-> lat/lng avec rotation)
 const toLL = (c: [number, number], dx: number, dy: number, rot: number): [number, number] => {
@@ -79,10 +142,12 @@ const fmtArea = (sqm: number) => `${fmtHa(sqm)} (${nf(sqm, 0)} m²)`;
 const fmtCoord = (ll: [number, number]) => `${ll[0].toFixed(6)}, ${ll[1].toFixed(6)}`;
 
 const SENSOR_TYPES = [
-  { label: 'Humidité du sol', icon: '' },
-  { label: 'Température & Climat', icon: '' },
-  { label: 'pH & Qualité du sol', icon: '' },
-  { label: "Niveau d'eau / Débit", icon: '' },
+  { label: 'Humidité du sol', code: 'SOL' },
+  { label: 'Température & Climat', code: 'CLIM' },
+  { label: 'pH & Qualité du sol', code: 'PH' },
+  { label: "Niveau d'eau / Débit", code: 'DEB' },
+  { label: 'Pluviomètre / Pluie', code: 'PLUIE' },
+  { label: 'Détecteur Flamme IR', code: 'FLAM' },
 ];
 
 const CROPS = [
@@ -97,7 +162,7 @@ const CROPS = [
   { name: 'Vignes de table', icon: '' },
 ];
 
-// Fermiers par défaut
+// Fermiers par défaut (alignés avec AuthContext)
 const DEFAULT_FARMERS: Farmer[] = [
   {
     id: '1',
@@ -138,9 +203,35 @@ const DEFAULT_FARMERS: Farmer[] = [
     ],
     createdAt: '2026-03-15T14:15:00Z',
   },
+  {
+    id: '4',
+    firstName: 'Khaled',
+    lastName: 'Mansour',
+    email: 'khaled.mansour@agri.tn',
+    phoneNumber: '+216 29 456 789',
+    isActive: true,
+    farmsCount: 1,
+    farms: [
+      { id: 'f4', name: 'Domaine Sidi Thabet', location: 'Ariana', areaHectares: 18.2 },
+    ],
+    createdAt: '2026-03-18T09:00:00Z',
+  },
+  {
+    id: '5',
+    firstName: 'Khaled',
+    lastName: 'Jouni',
+    email: 'khaled.jouni@agri.tn',
+    phoneNumber: '+216 24 890 123',
+    isActive: true,
+    farmsCount: 1,
+    farms: [
+      { id: 'f5', name: 'Exploitation Jouni — El Ktanine', location: 'Ksour Essef, Mahdia', areaHectares: 14.0 },
+    ],
+    createdAt: '2026-03-20T11:30:00Z',
+  },
 ];
 
-// Parcelles associées à chaque exploitant
+// Parcelles et capteurs IoT placés par l'administrateur pour chaque exploitant
 const getInitialZones = (): ZoneFeature[] => [
   // Parcelles de Mohamed Ben Salem (Sania El Ktanine, Ksour Essef / Mahdia - 35.398105, 10.989880)
   {
@@ -160,8 +251,9 @@ const getInitialZones = (): ZoneFeature[] => [
     irr: 'Micro-irrigation au pied',
     yield: 85,
     sensors: [
-      { id: 'ms1-1', name: 'Sonde Sol Olivier 1', type: 'Humidité du sol', dx: -50, dy: 30 },
-      { id: 'ms1-2', name: 'Station Climat Nord', type: 'Température & Climat', dx: 45, dy: -25 },
+      { id: 'ms1-1', sensorId: 'SOL-O1', name: 'Sonde Sol Olivier 1', type: 'Humidité du sol', dx: -50, dy: 30, status: 'connected', batteryAvailable: true, batteryLevel: 85, lastValue: '42 %' },
+      { id: 'ms1-2', sensorId: 'CLIM-N1', name: 'Station Climat Nord', type: 'Température & Climat', dx: 45, dy: -25, status: 'connected', batteryAvailable: false, batteryLevel: null, lastValue: '23.4 °C' },
+      { id: 'ms1-3', sensorId: 'PH-O2', name: 'Sonde pH Olivier', type: 'pH & Qualité du sol', dx: 55, dy: 35, status: 'low_battery', batteryAvailable: true, batteryLevel: 16, lastValue: '6.8 pH' },
     ],
   },
   {
@@ -181,8 +273,9 @@ const getInitialZones = (): ZoneFeature[] => [
     irr: 'Goutte à goutte · prochain 18:00',
     yield: 88,
     sensors: [
-      { id: 'ms2-1', name: 'Sonde Sol Tomates', type: 'Humidité du sol', dx: -40, dy: 10 },
-      { id: 'ms2-2', name: 'Débit Pompe Sania', type: "Niveau d'eau / Débit", dx: 50, dy: -30 },
+      { id: 'ms2-1', sensorId: 'SOL-T1', name: 'Sonde Sol Tomates', type: 'Humidité du sol', dx: -40, dy: 10, status: 'connected', batteryAvailable: true, batteryLevel: 72, lastValue: '48 %' },
+      { id: 'ms2-2', sensorId: 'DEB-P1', name: 'Débit Pompe Sania', type: "Niveau d'eau / Débit", dx: 50, dy: -30, status: 'connected', batteryAvailable: false, batteryLevel: null, lastValue: '14.5 L/min' },
+      { id: 'ms2-3', sensorId: 'SOL-T2', name: 'Sonde Sol Tomates Sud', type: 'Humidité du sol', dx: 40, dy: 40, status: 'disconnected', batteryAvailable: false, batteryLevel: null, lastValue: 'N/D' },
     ],
   },
   {
@@ -202,7 +295,8 @@ const getInitialZones = (): ZoneFeature[] => [
     irr: 'Irrigation programmée ce soir',
     yield: 68,
     sensors: [
-      { id: 'ms3-1', name: 'Sonde Sol Verger', type: 'Humidité du sol', dx: -45, dy: 20 },
+      { id: 'ms3-1', sensorId: 'SOL-V1', name: 'Sonde Sol Verger', type: 'Humidité du sol', dx: -45, dy: 20, status: 'low_battery', batteryAvailable: true, batteryLevel: 18, lastValue: '28 %' },
+      { id: 'ms3-2', sensorId: 'PLUIE-1', name: 'Pluviomètre Verger', type: 'Pluviomètre / Pluie', dx: 45, dy: -20, status: 'inactive', batteryAvailable: false, batteryLevel: null, lastValue: '0 mm' },
     ],
   },
   {
@@ -222,7 +316,7 @@ const getInitialZones = (): ZoneFeature[] => [
     irr: 'Goutte à goutte automatisé',
     yield: 78,
     sensors: [
-      { id: 'ms4-1', name: 'Sonde Sol Piments', type: 'Humidité du sol', dx: 0, dy: 0 },
+      { id: 'ms4-1', sensorId: 'SOL-P1', name: 'Sonde Sol Piments', type: 'Humidité du sol', dx: 0, dy: 0, status: 'connected', batteryAvailable: true, batteryLevel: 90, lastValue: '54 %' },
     ],
   },
 
@@ -244,7 +338,8 @@ const getInitialZones = (): ZoneFeature[] => [
     irr: 'Pluviale naturelle',
     yield: 60,
     sensors: [
-      { id: 'at-1', name: 'Station Béja Nord', type: 'Température & Climat', dx: 0, dy: 0 },
+      { id: 'at-1', sensorId: 'CLIM-B1', name: 'Station Béja Nord', type: 'Température & Climat', dx: -40, dy: 30, status: 'connected', batteryAvailable: true, batteryLevel: 82, lastValue: '21.5 °C' },
+      { id: 'at-2', sensorId: 'PLUIE-B1', name: 'Pluviomètre Béja', type: 'Pluviomètre / Pluie', dx: 60, dy: -40, status: 'connected', batteryAvailable: false, batteryLevel: null, lastValue: '0.0 mm' },
     ],
   },
 
@@ -266,7 +361,99 @@ const getInitialZones = (): ZoneFeature[] => [
     irr: 'Micro-jet automatisé',
     yield: 90,
     sensors: [
-      { id: 'fg-1', name: 'Sonde Humidité Cap Bon', type: 'Humidité du sol', dx: 30, dy: -20 },
+      { id: 'fg-1', sensorId: 'SOL-CB1', name: 'Sonde Humidité Cap Bon', type: 'Humidité du sol', dx: 30, dy: -20, status: 'connected', batteryAvailable: true, batteryLevel: 76, lastValue: '58 %' },
+    ],
+  },
+
+  // Parcelles de Khaled Mansour (Sidi Thabet, Ariana - 36.9082, 10.0385)
+  {
+    id: 7,
+    farmerId: '4',
+    farmerName: 'Khaled Mansour',
+    name: 'Domaine Sidi Thabet — Oliviers & Tomates',
+    crop: 'Tomates maraîchères',
+    center: [36.9082, 10.0385],
+    w: 260,
+    h: 180,
+    rot: 5,
+    status: 'sain',
+    disease: 'Aucune',
+    conf: 94,
+    moist: 55,
+    irr: 'Goutte à goutte automatisé',
+    yield: 82,
+    sensors: [
+      { id: 'km-1', sensorId: 'SOL-ST1', name: 'Sonde Sol Sidi Thabet', type: 'Humidité du sol', dx: -45, dy: 25, status: 'connected', batteryAvailable: true, batteryLevel: 88, lastValue: '51 %' },
+      { id: 'km-2', sensorId: 'CLIM-ST1', name: 'Station Climat Ariana', type: 'Température & Climat', dx: 55, dy: -20, status: 'low_battery', batteryAvailable: true, batteryLevel: 15, lastValue: '24.8 °C' },
+    ],
+  },
+
+  // Parcelles de Khaled Jouni (Exploitation Jouni — El Ktanine, Mahdia - 35.398105, 10.989880)
+  {
+    id: 8,
+    farmerId: '5',
+    farmerName: 'Khaled Jouni',
+    name: 'Zone A — Tomates El Ktanine',
+    crop: 'Tomates maraîchères',
+    center: [35.3994, 10.9888],
+    w: 210,
+    h: 155,
+    rot: 8,
+    status: 'sain',
+    disease: 'Aucune',
+    conf: 97,
+    moist: 42,
+    irr: 'Goutte à goutte automatisé',
+    yield: 86,
+    sensors: [
+      { id: 'kj-1', sensorId: 'soil_A1', name: 'Humidité du sol A1', type: 'Humidité du sol', dx: -55, dy: 30, status: 'connected', batteryAvailable: true, batteryLevel: 85, lastValue: '42 %' },
+      { id: 'kj-2', sensorId: 'soil_A2', name: 'Humidité du sol A2', type: 'Humidité du sol', dx: 15, dy: 20, status: 'low_battery', batteryAvailable: true, batteryLevel: 18, lastValue: '25 %' },
+      { id: 'kj-3', sensorId: 'soil_A3', name: 'Humidité du sol A3', type: 'Humidité du sol', dx: 60, dy: -30, status: 'disconnected', batteryAvailable: false, batteryLevel: null, lastValue: 'N/D' },
+      { id: 'kj-4', sensorId: 'temp_A1', name: 'Température Air A1', type: 'Température & Climat', dx: -25, dy: -35, status: 'connected', batteryAvailable: false, batteryLevel: null, lastValue: '23.4 °C' },
+    ],
+  },
+  {
+    id: 9,
+    farmerId: '5',
+    farmerName: 'Khaled Jouni',
+    name: 'Zone B — Oliviers Nord',
+    crop: 'Oliviers (Chemlali / Sayali)',
+    center: [35.3994, 10.9915],
+    w: 220,
+    h: 160,
+    rot: 8,
+    status: 'sain',
+    disease: 'Aucune',
+    conf: 98,
+    moist: 56,
+    irr: 'Micro-irrigation au pied',
+    yield: 84,
+    sensors: [
+      { id: 'kj-5', sensorId: 'soil_B1', name: 'Humidité du sol B1', type: 'Humidité du sol', dx: -45, dy: 15, status: 'connected', batteryAvailable: true, batteryLevel: 68, lastValue: '38 %' },
+      { id: 'kj-6', sensorId: 'temp_B1', name: 'Température B1', type: 'Température & Climat', dx: 45, dy: -20, status: 'low_battery', batteryAvailable: true, batteryLevel: 16, lastValue: '21.0 °C' },
+      { id: 'kj-7', sensorId: 'ph_B1', name: 'Sonde pH B1', type: 'pH & Qualité du sol', dx: 50, dy: 40, status: 'inactive', batteryAvailable: false, batteryLevel: null, lastValue: 'N/D' },
+    ],
+  },
+  {
+    id: 10,
+    farmerId: '5',
+    farmerName: 'Khaled Jouni',
+    name: 'Zone C — Station & Pompage',
+    crop: 'Agrumes & Grenadiers',
+    center: [35.3978, 10.9901],
+    w: 220,
+    h: 145,
+    rot: 8,
+    status: 'alerte',
+    disease: 'Surveillance irrigation',
+    conf: 91,
+    moist: 39,
+    irr: 'Pompe YF-S201 active',
+    yield: 74,
+    sensors: [
+      { id: 'kj-8', sensorId: 'flow_C1', name: 'Débitmètre YF-S201 C1', type: "Niveau d'eau / Débit", dx: -50, dy: 0, status: 'connected', batteryAvailable: false, batteryLevel: null, lastValue: '12.4 L/min' },
+      { id: 'kj-9', sensorId: 'rain_D1', name: 'Pluviomètre D1', type: 'Pluviomètre / Pluie', dx: 10, dy: -25, status: 'connected', batteryAvailable: false, batteryLevel: null, lastValue: '0 mm' },
+      { id: 'kj-10', sensorId: 'flame_D1', name: 'Détecteur Flamme IR D1', type: 'Détecteur Flamme IR', dx: 65, dy: 25, status: 'connected', batteryAvailable: false, batteryLevel: null, lastValue: 'Normal' },
     ],
   },
 ];
@@ -625,28 +812,76 @@ export const CartographyPage: React.FC = () => {
       });
       L.marker(z.center, { interactive: false, icon: labelIcon }).addTo(labelsGroupRef.current);
 
-      // Capteurs IoT
+      // Capteurs IoT — Marqueur goutte coloré selon état + icône selon type + identifiant
       z.sensors.forEach((s) => {
+        const statusKey: SensorMapStatus = s.status || 'connected';
+        const statusMeta = SENSOR_STATUS_META[statusKey] || SENSOR_STATUS_META.connected;
+        const displayId = s.sensorId || s.id;
+        const iconSvg = getSensorIconSvg(s.type);
+
         const sMarkerHtml = `
-          <div class="map-sensor-pin" title="${s.name} (${s.type})">
-            <span class="pin-icon"></span>
+          <div class="sani-sensor-pin-wrap" title="${s.name} (${displayId})">
+            <div class="sani-sensor-pin" style="--pin-color: ${statusMeta.color}">
+              <span class="sani-pin-glyph">${iconSvg}</span>
+            </div>
+            <span class="sani-pin-id">${displayId}</span>
           </div>
         `;
         const sIcon = L.divIcon({
           className: 'custom-sensor-icon-wrap',
           html: sMarkerHtml,
-          iconSize: [26, 26],
+          iconSize: [34, 48],
+          iconAnchor: [17, 36],
         });
-        const m = L.marker(sensorLL(z, s), { icon: sIcon }).addTo(sensorsGroupRef.current);
-        m.bindTooltip(
-          `<b>${s.name}</b><br><small>${s.type}</small><br><code>GPS: ${fmtCoord(
-            sensorLL(z, s)
-          )}</code>`,
-          { direction: 'top', offset: [0, -12] }
-        );
+        const pos = sensorLL(z, s);
+        const m = L.marker(pos, { icon: sIcon, zIndexOffset: 650 }).addTo(sensorsGroupRef.current);
+        const tooltipHtml = `
+          <div style="min-width:190px;font-size:12px;line-height:1.45;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px;">
+              <b>${s.name}</b>
+              <code style="background:#e2e8f0;color:#0f172a;padding:1px 5px;border-radius:4px;font-weight:700;">${displayId}</code>
+            </div>
+            <div><b>Type :</b> ${s.type}</div>
+            <div><b>État :</b> <span style="color:${statusMeta.color};font-weight:700;">● ${statusMeta.label}</span></div>
+            <div><b>Position X / Y :</b> X: ${Math.round(s.dx)} m · Y: ${Math.round(s.dy)} m</div>
+            <div><b>Batterie :</b> ${formatNodeBattery(s)}</div>
+            <div><b>Dernière valeur :</b> ${s.lastValue || 'N/D'}</div>
+            <div style="margin-top:3px;color:#64748b;font-size:11px;">GPS : ${fmtCoord(pos)}</div>
+          </div>
+        `;
+        m.bindTooltip(tooltipHtml, { direction: 'top', offset: [0, -34], opacity: 0.98 });
+        m.bindPopup(tooltipHtml);
       });
     });
   }, [visibleZones, editingDraft, activeZoneId, mode, leafletLoaded]);
+
+  // Synchroniser selectedFarmerId et centrer automatiquement la carte sur les parcelles visibles du fermier connecté
+  useEffect(() => {
+    if (user?.role === 'Farmer' && resolvedFarmerId && selectedFarmerId !== resolvedFarmerId) {
+      setSelectedFarmerId(resolvedFarmerId);
+    }
+  }, [user, resolvedFarmerId, selectedFarmerId]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !leafletLoaded || visibleZones.length === 0 || editingDraft) return;
+    const L = (window as any).L;
+    if (!L) return;
+
+    if (user?.role === 'Farmer') {
+      const bounds = L.latLngBounds(visibleZones.flatMap((z) => getCorners(z)));
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 18 });
+      }
+      if (saniaPinMarkerRef.current) {
+        const c = visibleZones[0].center;
+        saniaPinMarkerRef.current.setLatLng(c);
+        saniaPinMarkerRef.current.setPopupContent(
+          `<b>Sania de ${visibleZones[0].farmerName}</b><br>Coordonnées: <code>${fmtCoord(c)}</code>`
+        );
+      }
+    }
+  }, [user, visibleZones, leafletLoaded, editingDraft]);
 
   // Clic sur la carte pour repositionner le brouillon en cours
   useEffect(() => {
@@ -736,36 +971,48 @@ export const CartographyPage: React.FC = () => {
       );
     });
 
-    // Capteurs éditables
+    // Capteurs éditables (uniquement Admin)
     editingDraft.sensors.forEach((s) => {
-      const sTypeObj = SENSOR_TYPES.find((t) => t.label === s.type) || SENSOR_TYPES[0];
+      const statusKey: SensorMapStatus = s.status || 'connected';
+      const statusMeta = SENSOR_STATUS_META[statusKey] || SENSOR_STATUS_META.connected;
+      const displayId = s.sensorId || s.id;
+      const iconSvg = getSensorIconSvg(s.type);
+
       const sIcon = L.divIcon({
         className: 'draft-sensor-icon-wrap',
-        html: `<div class="draft-sensor-draggable" title="Glisser ce capteur"><span>${sTypeObj.icon}</span></div>`,
-        iconSize: [28, 28],
+        html: `
+          <div class="sani-sensor-pin-wrap is-dragging-pin" title="Glisser pour positionner ce capteur">
+            <div class="sani-sensor-pin" style="--pin-color: ${statusMeta.color}">
+              <span class="sani-pin-glyph">${iconSvg}</span>
+            </div>
+            <span class="sani-pin-id">${displayId}</span>
+          </div>
+        `,
+        iconSize: [34, 48],
+        iconAnchor: [17, 36],
       });
 
       const sPos = sensorLL(editingDraft, s);
       const sMarker = L.marker(sPos, {
-        draggable: true,
+        draggable: isAdmin,
         zIndexOffset: 1100,
         icon: sIcon,
       }).addTo(draftGroupRef.current);
 
       sMarker.bindTooltip(
-        `<b>${s.name}</b><br><small>${s.type}</small><br><code>GPS: ${fmtCoord(sPos)}</code>`,
-        { direction: 'top', offset: [0, -14] }
+        `<b>${s.name}</b> (${displayId})<br><small>${s.type}</small><br><code>X: ${Math.round(s.dx)} m · Y: ${Math.round(s.dy)} m</code>`,
+        { direction: 'top', offset: [0, -34] }
       );
 
       sMarker.on('drag', (e: any) => {
         const p = e.target.getLatLng();
         const [dx, dy] = fromLL(editingDraft.center, [p.lat, p.lng], editingDraft.rot);
-        s.dx = dx;
-        s.dy = dy;
+        s.dx = Number(dx.toFixed(1));
+        s.dy = Number(dy.toFixed(1));
         clampSensor(editingDraft, s);
         const clampedPos = sensorLL(editingDraft, s);
         sMarker.setTooltipContent(
-          `<b>${s.name}</b><br><small>${s.type}</small><br><code>GPS: ${fmtCoord(clampedPos)}</code>`
+          `<b>${s.name}</b> (${displayId})<br><small>${s.type}</small><br><code>X: ${Math.round(s.dx)} m · Y: ${Math.round(s.dy)} m · GPS: ${fmtCoord(clampedPos)}</code>`
         );
       });
 
@@ -778,7 +1025,7 @@ export const CartographyPage: React.FC = () => {
 
       draftSensorMarkersRef.current[s.id] = sMarker;
     });
-  }, [editingDraft, leafletLoaded]);
+  }, [editingDraft, leafletLoaded, isAdmin]);
 
   // Changer de fermier sélectionné et centrer la carte sur sa Sania
   const handleSelectFarmer = (farmerId: string) => {
@@ -864,8 +1111,9 @@ export const CartographyPage: React.FC = () => {
     map.flyTo(z.center, 18, { duration: 0.8 });
   };
 
-  // Démarrer l'ajout d'une zone (assignée au fermier sélectionné)
+  // Démarrer l'ajout d'une zone (uniquement Administrateur)
   const handleStartAddZone = () => {
+    if (!isAdmin) return;
     const map = mapInstanceRef.current;
     const centerPos: [number, number] = map
       ? [Number(map.getCenter().lat.toFixed(6)), Number(map.getCenter().lng.toFixed(6))]
@@ -893,10 +1141,15 @@ export const CartographyPage: React.FC = () => {
       sensors: [
         {
           id: `s-${Date.now()}-1`,
+          sensorId: `SOL-${farmerZonesCount + 1}1`,
           name: 'Sonde Humidité Sol 1',
           type: 'Humidité du sol',
           dx: -35,
           dy: 20,
+          status: 'connected',
+          batteryAvailable: false,
+          batteryLevel: null,
+          lastValue: 'N/D',
         },
       ],
     };
@@ -908,8 +1161,9 @@ export const CartographyPage: React.FC = () => {
     setActiveZoneId(newZone.id);
   };
 
-  // Démarrer l'édition
+  // Démarrer l'édition (uniquement Administrateur)
   const handleStartEditZone = (z: ZoneFeature) => {
+    if (!isAdmin) return;
     setEditingDraft(JSON.parse(JSON.stringify(z)));
     setWidthUnit(z.w >= 1000 && z.w % 1000 === 0 ? 'km' : 'm');
     setHeightUnit(z.h >= 1000 && z.h % 1000 === 0 ? 'km' : 'm');
@@ -917,9 +1171,9 @@ export const CartographyPage: React.FC = () => {
     setActiveZoneId(z.id);
   };
 
-  // Sauvegarder la zone
+  // Sauvegarder la zone (uniquement Administrateur)
   const handleSaveDraft = () => {
-    if (!editingDraft) return;
+    if (!isAdmin || !editingDraft) return;
 
     if (!editingDraft.name.trim()) {
       setFormError('Veuillez renseigner un nom pour cette parcelle.');
@@ -949,12 +1203,13 @@ export const CartographyPage: React.FC = () => {
 
   // Déclencher la modal élégante de confirmation de suppression
   const requestDeleteZone = (z: ZoneFeature) => {
+    if (!isAdmin) return;
     setZoneToDelete(z);
   };
 
   // Confirmer la suppression depuis la modal
   const confirmDeleteZone = () => {
-    if (!zoneToDelete) return;
+    if (!isAdmin || !zoneToDelete) return;
     const id = zoneToDelete.id;
     setZones((prev) => prev.filter((z) => z.id !== id));
     if (activeZoneId === id) setActiveZoneId(null);
@@ -962,16 +1217,22 @@ export const CartographyPage: React.FC = () => {
     setZoneToDelete(null);
   };
 
-  // Ajouter un capteur dans le brouillon
+  // Ajouter un capteur dans le brouillon (uniquement Administrateur)
   const handleAddSensorToDraft = () => {
-    if (!editingDraft) return;
+    if (!isAdmin || !editingDraft) return;
     const num = editingDraft.sensors.length + 1;
+    const typeEntry = SENSOR_TYPES[(num - 1) % SENSOR_TYPES.length];
     const newSensor: SensorNode = {
       id: `s-${Date.now()}-${num}`,
+      sensorId: `${typeEntry.code}-${num}`,
       name: `Capteur ${num}`,
-      type: SENSOR_TYPES[(num - 1) % SENSOR_TYPES.length].label,
+      type: typeEntry.label,
       dx: Number(((num % 2 === 0 ? 1 : -1) * (editingDraft.w * 0.25)).toFixed(1)),
       dy: Number((((num % 3) - 1) * (editingDraft.h * 0.25)).toFixed(1)),
+      status: 'connected',
+      batteryAvailable: false,
+      batteryLevel: null,
+      lastValue: 'N/D',
     };
     clampSensor(editingDraft, newSensor);
     setEditingDraft({
@@ -982,7 +1243,7 @@ export const CartographyPage: React.FC = () => {
 
   // Supprimer un capteur
   const handleDeleteSensorFromDraft = (sId: string) => {
-    if (!editingDraft) return;
+    if (!isAdmin || !editingDraft) return;
     setEditingDraft({
       ...editingDraft,
       sensors: editingDraft.sensors.filter((s) => s.id !== sId),
@@ -1277,6 +1538,27 @@ export const CartographyPage: React.FC = () => {
 
             <div id="carto-map-root" ref={mapContainerRef} />
 
+            {/* Légende des couleurs des capteurs IoT sur la carte */}
+            <div className="floating-card map-sensors-legend-bar" aria-label="Légende des états des capteurs">
+              <span className="legend-bar-title">Capteurs :</span>
+              <span className="legend-pill-item">
+                <span className="legend-dot-circle" style={{ background: '#10b981' }} />
+                Connecté
+              </span>
+              <span className="legend-pill-item">
+                <span className="legend-dot-circle" style={{ background: '#ef4444' }} />
+                Déconnecté
+              </span>
+              <span className="legend-pill-item">
+                <span className="legend-dot-circle" style={{ background: '#f59e0b' }} />
+                Batterie faible / anomalie
+              </span>
+              <span className="legend-pill-item">
+                <span className="legend-dot-circle" style={{ background: '#64748b' }} />
+                Inactif
+              </span>
+            </div>
+
             {/* Widget Météo flottant */}
             <div className="floating-card weather-card-top">
               <div className="weather-info-text">
@@ -1354,15 +1636,28 @@ export const CartographyPage: React.FC = () => {
                 </div>
 
                 <div className="zone-sensors-sublist">
-                  <h4>Capteurs IoT installés ({activeZone.sensors.length}) :</h4>
+                  <div className="zone-sensors-sublist-head">
+                    <h4>Capteurs IoT installés ({activeZone.sensors.length}) :</h4>
+                  </div>
                   <div className="sensors-chips-grid">
                     {activeZone.sensors.map((s) => {
                       const sLLPos = sensorLL(activeZone, s);
+                      const statusMeta = SENSOR_STATUS_META[s.status || 'connected'] || SENSOR_STATUS_META.connected;
+                      const displayId = s.sensorId || s.id;
                       return (
                         <div key={s.id} className="sensor-chip-row">
                           <div className="chip-info">
-                            <b>{s.name}</b>
-                            <small>{s.type} · <code>{fmtCoord(sLLPos)}</code></small>
+                            <div className="chip-title-row">
+                              <span className="chip-status-dot" style={{ background: statusMeta.color }} />
+                              <b>{s.name}</b>
+                              <code className="chip-id-code">{displayId}</code>
+                            </div>
+                            <small>
+                              {s.type} · X: {Math.round(s.dx)} m, Y: {Math.round(s.dy)} m · {statusMeta.label}
+                            </small>
+                            <small>
+                              Valeur : <b>{s.lastValue || 'N/D'}</b> · Batterie : <b>{formatNodeBattery(s)}</b> · GPS : <code>{fmtCoord(sLLPos)}</code>
+                            </small>
                           </div>
                         </div>
                       );
@@ -1383,8 +1678,8 @@ export const CartographyPage: React.FC = () => {
               </div>
             )}
 
-            {/* Volet d'Édition & Création avec sans défilement horizontal */}
-            {editingDraft && (
+            {/* Volet d'Édition & Création (réservé à l'Administrateur) */}
+            {isAdmin && editingDraft && (
               <div className="carto-editor-drawer">
                 <div className="drawer-header">
                   <div>
@@ -1686,6 +1981,22 @@ export const CartographyPage: React.FC = () => {
                             <div className="sensor-edit-row">
                               <input
                                 type="text"
+                                className="sensor-id-input"
+                                value={s.sensorId || s.id}
+                                placeholder="ID (ex: SOL-1)"
+                                title="Identifiant du capteur"
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditingDraft((prev) => {
+                                    if (!prev) return null;
+                                    const nextSensors = [...prev.sensors];
+                                    nextSensors[idx] = { ...nextSensors[idx], sensorId: val };
+                                    return { ...prev, sensors: nextSensors };
+                                  });
+                                }}
+                              />
+                              <input
+                                type="text"
                                 className="sensor-name-input"
                                 value={s.name}
                                 placeholder="Nom du capteur"
@@ -1729,8 +2040,65 @@ export const CartographyPage: React.FC = () => {
                                 ✕
                               </button>
                             </div>
+
+                            <div className="sensor-edit-meta-row">
+                              <select
+                                className="sensor-status-select"
+                                value={s.status || 'connected'}
+                                onChange={(e) => {
+                                  const val = e.target.value as SensorMapStatus;
+                                  setEditingDraft((prev) => {
+                                    if (!prev) return null;
+                                    const nextSensors = [...prev.sensors];
+                                    nextSensors[idx] = { ...nextSensors[idx], status: val };
+                                    return { ...prev, sensors: nextSensors };
+                                  });
+                                }}
+                              >
+                                <option value="connected">Vert — Connecté</option>
+                                <option value="disconnected">Rouge — Déconnecté</option>
+                                <option value="low_battery">Orange — Batterie faible / anomalie</option>
+                                <option value="inactive">Gris — Inactif</option>
+                              </select>
+
+                              <div className="sensor-xy-inputs">
+                                <label>X</label>
+                                <input
+                                  type="number"
+                                  value={Math.round(s.dx)}
+                                  onChange={(e) => {
+                                    const val = parseFloat(e.target.value) || 0;
+                                    setEditingDraft((prev) => {
+                                      if (!prev) return null;
+                                      const nextSensors = [...prev.sensors];
+                                      const updated = { ...nextSensors[idx], dx: val };
+                                      clampSensor(prev, updated);
+                                      nextSensors[idx] = updated;
+                                      return { ...prev, sensors: nextSensors };
+                                    });
+                                  }}
+                                />
+                                <label>Y</label>
+                                <input
+                                  type="number"
+                                  value={Math.round(s.dy)}
+                                  onChange={(e) => {
+                                    const val = parseFloat(e.target.value) || 0;
+                                    setEditingDraft((prev) => {
+                                      if (!prev) return null;
+                                      const nextSensors = [...prev.sensors];
+                                      const updated = { ...nextSensors[idx], dy: val };
+                                      clampSensor(prev, updated);
+                                      nextSensors[idx] = updated;
+                                      return { ...prev, sensors: nextSensors };
+                                    });
+                                  }}
+                                />
+                              </div>
+                            </div>
+
                             <div className="sensor-gps-preview">
-                              Position: <code>{fmtCoord(sPos)}</code> (glissable sur la carte)
+                              GPS: <code>{fmtCoord(sPos)}</code> (glissable sur la carte par l&apos;admin)
                             </div>
                           </div>
                         );

@@ -135,9 +135,13 @@ public class AppDbContext : DbContext
         {
             e.ToTable("Sensors");
             e.HasKey(s => s.Id);
+            e.Property(s => s.SensorKey).IsRequired().HasMaxLength(100);
+            e.Property(s => s.Name).IsRequired().HasMaxLength(200);
             e.Property(s => s.Reference).IsRequired().HasMaxLength(100);
             e.Property(s => s.Etat).HasMaxLength(50);
             e.Property(s => s.Type).HasConversion<string>().HasMaxLength(50);
+            e.Property(s => s.Batterie).IsRequired(false);
+            e.HasIndex(s => s.SensorKey).IsUnique();
             e.HasIndex(s => new { s.ZoneId, s.Reference });
 
             // Relation Sensor -> Measures (1 à N)

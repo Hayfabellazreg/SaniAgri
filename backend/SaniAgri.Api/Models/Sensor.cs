@@ -9,16 +9,24 @@ public enum SensorType
     Light,
     Wind,
     Rain,
+    Flow,
+    Flame,
     Other
 }
 
 public class Sensor
 {
     public Guid       Id               { get; set; } = Guid.NewGuid();
+    public string     SensorKey        { get; set; } = string.Empty; // ex: "soil_A1"
+    public string     Name             { get; set; } = string.Empty; // ex: "Humidité du sol A1"
     public SensorType Type             { get; set; }
     public string     Reference        { get; set; } = string.Empty;
-    public string     Etat             { get; set; } = "actif";
-    public int        Batterie         { get; set; } = 100;
+    public string     Etat             { get; set; } = "connected"; // "connected" | "disconnected"
+    public double     PositionX        { get; set; }
+    public double     PositionY        { get; set; }
+    public bool       BatteryAvailable { get; set; } = false;
+    public int?       Batterie         { get; set; }
+    public DateTime?  LastSeen         { get; set; }
     public DateTime   DateInstallation { get; set; } = DateTime.UtcNow;
     public DateTime   CreatedAt        { get; set; } = DateTime.UtcNow;
     public DateTime   UpdatedAt        { get; set; } = DateTime.UtcNow;

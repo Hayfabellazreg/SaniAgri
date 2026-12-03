@@ -170,6 +170,20 @@ export default function App() {
                 element={<Navigate to="/exploitations" replace />}
               />
 
+              {/* Supervision des Capteurs IoT par Zone et Cartographie X/Y */}
+              <Route
+                path="/capteurs"
+                element={
+                  <ProtectedRoute>
+                    <SensorsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/sensors"
+                element={<Navigate to="/capteurs" replace />}
+              />
+
               {/* Alias /dashboard vers / */}
               <Route path="/dashboard" element={<Navigate to="/" replace />} />
 

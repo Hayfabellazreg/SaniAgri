@@ -350,6 +350,62 @@ if (app.Environment.IsDevelopment())
                 logger.LogInformation("🎉 [SaniAgri Seeding] 4 fermiers et 5 exploitations créés dans PostgreSQL.");
             }
 
+            // Seeding initial des zones agricoles, capteurs et mesures
+            if (!db.Zones.Any() && db.Farms.Any())
+            {
+                var firstFarm = db.Farms.OrderBy(f => f.CreatedAt).First();
+                var secondFarm = db.Farms.OrderBy(f => f.CreatedAt).Skip(1).FirstOrDefault() ?? firstFarm;
+                var now = DateTime.UtcNow;
+
+                var zoneA = new Zone { Name = "Zone A – Tomates", Culture = "Tomates maraîchères", ValeurMin = 30, Superficie = 3.2, FarmId = firstFarm.Id };
+                var zoneB = new Zone { Name = "Zone B – Oliviers", Culture = "Oliviers Chemlali", ValeurMin = 25, Superficie = 8.5, FarmId = firstFarm.Id };
+                var zoneC = new Zone { Name = "Zone C – Agrumes", Culture = "Grenadiers & Agrumes", ValeurMin = 35, Superficie = 4.0, FarmId = secondFarm.Id };
+                var zoneD = new Zone { Name = "Zone D – Station Centrale", Culture = "Météo & Pompage", ValeurMin = 0, Superficie = 1.0, FarmId = firstFarm.Id };
+
+                db.Zones.AddRange(zoneA, zoneB, zoneC, zoneD);
+                db.SaveChanges();
+
+                var seededSensors = new List<(Sensor Sensor, double? Val, string Unit)>
+                {
+                    (new Sensor { SensorKey = "soil_A1", Name = "Humidité du sol A1", Reference = "HW-080-A1", Type = SensorType.SoilMoisture, Etat = "connected", PositionX = 120, PositionY = 85, BatteryAvailable = true, Batterie = 85, LastSeen = now.AddSeconds(-30), ZoneId = zoneA.Id }, 42, "%"),
+                    (new Sensor { SensorKey = "soil_A2", Name = "Humidité du sol A2", Reference = "HW-080-A2", Type = SensorType.SoilMoisture, Etat = "connected", PositionX = 150, PositionY = 95, BatteryAvailable = true, Batterie = 72, LastSeen = now.AddSeconds(-70), ZoneId = zoneA.Id }, 25, "%"),
+                    (new Sensor { SensorKey = "soil_A3", Name = "Humidité du sol A3", Reference = "HW-080-A3", Type = SensorType.SoilMoisture, Etat = "disconnected", PositionX = 180, PositionY = 110, BatteryAvailable = false, Batterie = null, LastSeen = now.AddMinutes(-100), ZoneId = zoneA.Id }, null, "%"),
+                    (new Sensor { SensorKey = "temp_A1", Name = "Température A1", Reference = "DHT11-A1", Type = SensorType.Temperature, Etat = "connected", PositionX = 135, PositionY = 70, BatteryAvailable = false, Batterie = null, LastSeen = now.AddSeconds(-20), ZoneId = zoneA.Id }, 24.4, "°C"),
+
+                    (new Sensor { SensorKey = "soil_B1", Name = "Humidité du sol B1", Reference = "HW-080-B1", Type = SensorType.SoilMoisture, Etat = "connected", PositionX = 280, PositionY = 140, BatteryAvailable = true, Batterie = 64, LastSeen = now.AddSeconds(-45), ZoneId = zoneB.Id }, 38, "%"),
+                    (new Sensor { SensorKey = "temp_B1", Name = "Température B1", Reference = "DHT22-B1", Type = SensorType.Temperature, Etat = "connected", PositionX = 310, PositionY = 165, BatteryAvailable = true, Batterie = 18, LastSeen = now.AddSeconds(-25), ZoneId = zoneB.Id }, 21, "°C"),
+                    (new Sensor { SensorKey = "air_B1", Name = "Humidité de l'air B1", Reference = "DHT22-B1-H", Type = SensorType.Humidity, Etat = "connected", PositionX = 325, PositionY = 150, BatteryAvailable = true, Batterie = 91, LastSeen = now.AddSeconds(-25), ZoneId = zoneB.Id }, 63, "%"),
+
+                    (new Sensor { SensorKey = "soil_C1", Name = "Humidité du sol C1", Reference = "HW-080-C1", Type = SensorType.SoilMoisture, Etat = "connected", PositionX = 95, PositionY = 230, BatteryAvailable = true, Batterie = 79, LastSeen = now.AddMinutes(-2), ZoneId = zoneC.Id }, 34, "%"),
+                    (new Sensor { SensorKey = "flow_C1", Name = "Débit d'irrigation C1", Reference = "YF-S201-C1", Type = SensorType.Flow, Etat = "connected", PositionX = 140, PositionY = 255, BatteryAvailable = false, Batterie = null, LastSeen = now.AddSeconds(-15), ZoneId = zoneC.Id }, 14.5, "L/min"),
+                    (new Sensor { SensorKey = "ph_C1", Name = "pH du sol C1", Reference = "PH-PROBE-C1", Type = SensorType.Ph, Etat = "disconnected", PositionX = 175, PositionY = 240, BatteryAvailable = false, Batterie = null, LastSeen = now.AddHours(-3), ZoneId = zoneC.Id }, null, "pH"),
+
+                    (new Sensor { SensorKey = "rain_D1", Name = "Pluviomètre D1", Reference = "RAIN-PIN16", Type = SensorType.Rain, Etat = "connected", PositionX = 250, PositionY = 245, BatteryAvailable = false, Batterie = null, LastSeen = now.AddSeconds(-10), ZoneId = zoneD.Id }, 0.0, "mm"),
+                    (new Sensor { SensorKey = "flame_D1", Name = "Détecteur Flamme IR D1", Reference = "IR-PIN13", Type = SensorType.Flame, Etat = "connected", PositionX = 275, PositionY = 260, BatteryAvailable = false, Batterie = null, LastSeen = now.AddSeconds(-10), ZoneId = zoneD.Id }, 0, "état")
+                };
+
+                foreach (var (sensor, val, unit) in seededSensors)
+                {
+                    db.Sensors.Add(sensor);
+                    if (val.HasValue)
+                    {
+                        for (int i = 5; i >= 0; i--)
+                        {
+                            var delta = (i % 2 == 0 ? 1 : -1) * (i * 0.6);
+                            db.Measures.Add(new Measure
+                            {
+                                SensorId = sensor.Id,
+                                Valeur = Math.Round(Math.Max(0, val.Value + delta), 1),
+                                Unite = unit,
+                                Horodatage = now.AddHours(-i * 2)
+                            });
+                        }
+                    }
+                }
+                db.SaveChanges();
+                logger.LogInformation("🎉 [SaniAgri Seeding] 4 zones et 12 capteurs IoT créés dans PostgreSQL.");
+            }
+
             break;
         }
         catch (Exception ex) when (attempt < maxRetries)
