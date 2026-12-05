@@ -66,5 +66,14 @@ public record UpdateFarmerRequest(
 
     [RegularExpression(@"^$|^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z\d]).{8,}$",
         ErrorMessage = "Le mot de passe doit comporter au moins 8 caractères avec majuscule, minuscule, chiffre et symbole.")]
-    string? NewPassword
+    string? NewPassword,
+
+    [MaxLength(150)]
+    string? FarmName = null,
+
+    [MaxLength(200)]
+    string? FarmLocation = null,
+
+    [Range(0, 100000, ErrorMessage = "La superficie doit être un nombre positif.")]
+    double? FarmArea = null
 );

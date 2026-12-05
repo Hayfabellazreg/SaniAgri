@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useSupport } from '../context/SupportContext';
+import { useNotifications } from '../context/NotificationContext';
 import { ThemeToggle } from './ThemeToggle';
 
 interface NavItem {
@@ -34,8 +35,11 @@ interface SidebarProps {
 export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'dashboard', onNavigate }) => {
   const { user, logout } = useAuth();
   const { unreadCount } = useSupport();
+  const { unreadCount: unreadAlertsCount } = useNotifications();
   const navigate = useNavigate();
   const [isCollapsed, setIsCollapsed] = useState(false);
+
+  const isAdmin = user?.role !== 'Farmer';
 
   const handleNavClick = (item: NavItem) => {
     if (onNavigate) {
@@ -54,16 +58,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'dashboard', onNa
       navigate('/exploitations');
     } else if (item.id === 'iot' || item.id === 'sensors') {
       navigate('/capteurs');
+    } else if (item.id === 'arrosage') {
+      navigate('/farmer/arrosage');
+    } else if (item.id === 'ai') {
+      navigate(isAdmin ? '/diagnostic' : '/farmer/diagnostic');
     } else if (item.id === 'alerts') {
-      navigate('/farmer/alerts');
+      navigate(isAdmin ? '/alerts' : '/farmer/alerts');
     } else if (item.id === 'history') {
-      navigate('/farmer/history');
+      navigate(isAdmin ? '/history' : '/farmer/history');
     } else if (item.id === 'calendar') {
       navigate('/farmer/calendar');
     }
   };
-
-  const isAdmin = user?.role !== 'Farmer';
 
   const adminNavItems: NavItem[] = [
     {
@@ -109,8 +115,30 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'dashboard', onNa
       ),
     },
     {
+      id: 'alerts',
+      label: 'Alertes',
+      path: '/alerts',
+      badge: unreadAlertsCount,
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+        </svg>
+      ),
+    },
+    {
+      id: 'history',
+      label: 'Historique',
+      path: '/history',
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+        </svg>
+      ),
+    },
+    {
       id: 'ai',
       label: 'Diagnostic IA',
+      path: '/diagnostic',
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>
@@ -165,9 +193,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'dashboard', onNa
       ),
     },
     {
+      id: 'arrosage',
+      label: 'Arrosage',
+      path: '/farmer/arrosage',
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+        </svg>
+      ),
+    },
+    {
       id: 'alerts',
       label: 'Alertes',
       path: '/farmer/alerts',
+      badge: unreadAlertsCount,
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
@@ -197,6 +236,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'dashboard', onNa
     {
       id: 'ai',
       label: 'Diagnostic IA',
+      path: '/farmer/diagnostic',
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>

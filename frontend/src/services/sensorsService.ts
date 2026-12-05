@@ -14,18 +14,14 @@ import {
   SensorZone,
 } from '../types/sensor';
 
-const LOCAL_SENSORS_KEY = 'saniagri_custom_sensors_v1';
-
 export const SENSOR_TYPE_OPTIONS: Array<{ value: SensorTypeCode; label: string; defaultUnit: string }> = [
-  { value: 'soil_moisture', label: 'Humidité du sol', defaultUnit: '%' },
-  { value: 'temperature', label: 'Température', defaultUnit: '°C' },
-  { value: 'air_humidity', label: "Humidité de l'air", defaultUnit: '%' },
-  { value: 'rain', label: 'Pluie', defaultUnit: 'mm' },
-  { value: 'flow', label: "Débit d'eau", defaultUnit: 'L/min' },
-  { value: 'flame', label: 'Détecteur flamme IR', defaultUnit: 'état' },
-  { value: 'ph', label: 'pH du sol', defaultUnit: 'pH' },
-  { value: 'light', label: 'Luminosité', defaultUnit: 'lux' },
-  { value: 'wind', label: 'Vent', defaultUnit: 'km/h' },
+  { value: 'soil_moisture', label: 'Capteur de sol (Humidité)', defaultUnit: '%' },
+  { value: 'temperature', label: 'DHT11 — Température', defaultUnit: '°C' },
+  { value: 'air_humidity', label: "DHT11 — Humidité de l'air", defaultUnit: '%' },
+  { value: 'rain', label: 'Capteur de pluie', defaultUnit: 'mm' },
+  { value: 'flow', label: 'Débitmètre', defaultUnit: 'L/min' },
+  { value: 'flame', label: 'Capteur de flamme', defaultUnit: 'état' },
+  { value: 'other', label: 'Pompe', defaultUnit: 'état' },
 ];
 
 export const getSensorTypeLabel = (type: SensorTypeCode | string): string => {
@@ -94,239 +90,64 @@ export const formatLastSeenShort = (isoOrStr: string | null): string => {
   });
 };
 
-// Jeu de données multi-zones cohérent avec la structure matérielle SaniAgri (12 capteurs, 4 zones)
-const buildDefaultSensorsSeed = (fbData: FirebaseSensorPayload | null): SensorItem[] => {
-  const now = new Date();
-  const isoAgo = (seconds: number) => new Date(now.getTime() - seconds * 1000).toISOString();
+const applyFirebasePayloadToSensors = (
+  sensors: SensorItem[],
+  fbData: FirebaseSensorPayload | null
+): SensorItem[] => {
+  if (!fbData) return sensors;
+  const fbLastSeen = fbData.date ? fbData.date.replace(' ', 'T') : new Date().toISOString();
 
-  // Valeurs temps réel issues du nœud Firebase /saniagri/capteurs si disponibles
-  const fbSoilValid = Boolean(fbData?.capteur_sol_valide && fbData?.humidite_sol !== null && fbData?.humidite_sol !== undefined);
-  const fbDhtValid = Boolean(fbData?.dht11_valide);
-  const fbLastSeen = fbData?.date
-    ? fbData.date.replace(' ', 'T')
-    : isoAgo(15);
-
-  return [
-    // Zone A – Tomates (Parcelle A · 4 équipements, 3 connectés)
-    {
-      sensorId: 'soil_A1',
-      name: 'Humidité du sol A1',
-      type: 'soil_moisture',
-      zoneId: 'zone_A',
-      zoneName: 'Zone A – Tomates',
-      parcelLabel: 'Parcelle A',
-      crop: 'Tomates maraîchères',
-      farmName: 'Sania El Ktanine',
-      position: { x: 120, y: 85 },
-      connection: { status: 'connected', lastSeen: fbSoilValid ? fbLastSeen : isoAgo(20) },
-      battery: { available: true, level: 85 },
-      lastMeasurement: {
-        value: fbSoilValid && fbData?.humidite_sol != null ? Number(fbData.humidite_sol.toFixed(1)) : 42,
-        unit: '%',
-      },
-      source: fbSoilValid ? 'firebase' : 'local',
-    },
-    {
-      sensorId: 'soil_A2',
-      name: 'Humidité du sol A2',
-      type: 'soil_moisture',
-      zoneId: 'zone_A',
-      zoneName: 'Zone A – Tomates',
-      parcelLabel: 'Parcelle A',
-      crop: 'Tomates maraîchères',
-      farmName: 'Sania El Ktanine',
-      position: { x: 150, y: 95 },
-      connection: { status: 'connected', lastSeen: isoAgo(55) },
-      battery: { available: true, level: 72 },
-      lastMeasurement: { value: 25, unit: '%' },
-      source: 'local',
-    },
-    {
-      sensorId: 'soil_A3',
-      name: 'Humidité du sol A3',
-      type: 'soil_moisture',
-      zoneId: 'zone_A',
-      zoneName: 'Zone A – Tomates',
-      parcelLabel: 'Parcelle A',
-      crop: 'Tomates maraîchères',
-      farmName: 'Sania El Ktanine',
-      position: { x: 180, y: 110 },
-      connection: { status: 'disconnected', lastSeen: isoAgo(5400) },
-      battery: { available: false, level: null }, // Non mesurée / inconnue -> ne pas inventer
-      lastMeasurement: { value: null, unit: '%' },
-      source: 'local',
-    },
-    {
-      sensorId: 'temp_A1',
-      name: 'Température Air A1 (DHT11)',
-      type: 'temperature',
-      zoneId: 'zone_A',
-      zoneName: 'Zone A – Tomates',
-      parcelLabel: 'Parcelle A',
-      crop: 'Tomates maraîchères',
-      farmName: 'Sania El Ktanine',
-      position: { x: 135, y: 65 },
-      connection: { status: fbDhtValid || !fbData ? 'connected' : 'disconnected', lastSeen: fbLastSeen },
-      battery: { available: false, level: null }, // Alimentation filaire Raspberry Pi
-      lastMeasurement: {
-        value: fbDhtValid && fbData?.temperature != null ? Number(fbData.temperature.toFixed(1)) : 23.4,
-        unit: '°C',
-      },
-      source: fbData ? 'firebase' : 'local',
-    },
-
-    // Zone B – Oliviers (Parcelle B · 3 équipements)
-    {
-      sensorId: 'soil_B1',
-      name: 'Humidité du sol B1',
-      type: 'soil_moisture',
-      zoneId: 'zone_B',
-      zoneName: 'Zone B – Oliviers',
-      parcelLabel: 'Parcelle B',
-      crop: 'Oliviers Chemlali',
-      farmName: 'Sania El Ktanine',
-      position: { x: 280, y: 120 },
-      connection: { status: 'connected', lastSeen: isoAgo(40) },
-      battery: { available: true, level: 68 },
-      lastMeasurement: { value: 38, unit: '%' },
-      source: 'local',
-    },
-    {
-      sensorId: 'temp_B1',
-      name: 'Température B1',
-      type: 'temperature',
-      zoneId: 'zone_B',
-      zoneName: 'Zone B – Oliviers',
-      parcelLabel: 'Parcelle B',
-      crop: 'Oliviers Chemlali',
-      farmName: 'Sania El Ktanine',
-      position: { x: 315, y: 145 },
-      connection: { status: 'connected', lastSeen: isoAgo(35) },
-      battery: { available: true, level: 16 }, // Batterie faible (maintenance nécessaire)
-      lastMeasurement: { value: 21, unit: '°C' },
-      source: 'local',
-    },
-    {
-      sensorId: 'air_B1',
-      name: "Humidité de l'air B1 (DHT11)",
-      type: 'air_humidity',
-      zoneId: 'zone_B',
-      zoneName: 'Zone B – Oliviers',
-      parcelLabel: 'Parcelle B',
-      crop: 'Oliviers Chemlali',
-      farmName: 'Sania El Ktanine',
-      position: { x: 335, y: 110 },
-      connection: { status: fbDhtValid || !fbData ? 'connected' : 'disconnected', lastSeen: fbLastSeen },
-      battery: { available: false, level: null }, // Alimenté secteur / Pi
-      lastMeasurement: {
-        value: fbDhtValid && fbData?.humidite_air != null ? Number(fbData.humidite_air.toFixed(0)) : 69,
-        unit: '%',
-      },
-      source: fbData ? 'firebase' : 'local',
-    },
-
-    // Zone C – Agrumes (Parcelle C · 3 équipements)
-    {
-      sensorId: 'soil_C1',
-      name: 'Humidité du sol C1',
-      type: 'soil_moisture',
-      zoneId: 'zone_C',
-      zoneName: 'Zone C – Agrumes',
-      parcelLabel: 'Parcelle C',
-      crop: 'Grenadiers & Agrumes',
-      farmName: 'Verger Bou Hajla',
-      position: { x: 95, y: 225 },
-      connection: { status: 'connected', lastSeen: isoAgo(90) },
-      battery: { available: true, level: 79 },
-      lastMeasurement: { value: 34, unit: '%' },
-      source: 'local',
-    },
-    {
-      sensorId: 'flow_C1',
-      name: 'Débitmètre YF-S201 C1',
-      type: 'flow',
-      zoneId: 'zone_C',
-      zoneName: 'Zone C – Agrumes',
-      parcelLabel: 'Parcelle C',
-      crop: 'Grenadiers & Agrumes',
-      farmName: 'Verger Bou Hajla',
-      position: { x: 145, y: 245 },
-      connection: { status: 'connected', lastSeen: fbLastSeen },
-      battery: { available: false, level: null },
-      lastMeasurement: {
-        value: fbData ? Number(fbData.debit_eau.toFixed(2)) : 12.4,
-        unit: 'L/min',
-      },
-      source: fbData ? 'firebase' : 'local',
-    },
-    {
-      sensorId: 'ph_C1',
-      name: 'Sonde pH du sol C1',
-      type: 'ph',
-      zoneId: 'zone_C',
-      zoneName: 'Zone C – Agrumes',
-      parcelLabel: 'Parcelle C',
-      crop: 'Grenadiers & Agrumes',
-      farmName: 'Verger Bou Hajla',
-      position: { x: 185, y: 215 },
-      connection: { status: 'disconnected', lastSeen: isoAgo(10800) },
-      battery: { available: true, level: 54 },
-      lastMeasurement: { value: null, unit: 'pH' },
-      source: 'local',
-    },
-
-    // Zone D – Station Météo & Sécurité (Parcelle D · 2 équipements)
-    {
-      sensorId: 'rain_D1',
-      name: 'Pluviomètre D1 (Pin 16)',
-      type: 'rain',
-      zoneId: 'zone_D',
-      zoneName: 'Zone D – Station & Sécurité',
-      parcelLabel: 'Parcelle D',
-      crop: 'Station centrale',
-      farmName: 'Sania El Ktanine',
-      position: { x: 270, y: 235 },
-      connection: { status: 'connected', lastSeen: fbLastSeen },
-      battery: { available: false, level: null },
-      lastMeasurement: {
-        value: fbData ? (fbData.pluie ? 4.2 : 0) : 0,
-        unit: 'mm',
-      },
-      source: fbData ? 'firebase' : 'local',
-    },
-    {
-      sensorId: 'flame_D1',
-      name: 'Capteur Flamme IR D1 (Pin 13)',
-      type: 'flame',
-      zoneId: 'zone_D',
-      zoneName: 'Zone D – Station & Sécurité',
-      parcelLabel: 'Parcelle D',
-      crop: 'Station centrale',
-      farmName: 'Sania El Ktanine',
-      position: { x: 320, y: 250 },
-      connection: { status: 'connected', lastSeen: fbLastSeen },
-      battery: { available: false, level: null },
-      lastMeasurement: {
-        value: fbData ? (fbData.flamme ? 1 : 0) : 0,
-        unit: 'état',
-      },
-      source: fbData ? 'firebase' : 'local',
-    },
-  ];
-};
-
-const getCustomLocalSensors = (): SensorItem[] => {
-  try {
-    const raw = localStorage.getItem(LOCAL_SENSORS_KEY);
-    return raw ? (JSON.parse(raw) as SensorItem[]) : [];
-  } catch {
-    return [];
-  }
-};
-
-const saveCustomLocalSensor = (sensor: SensorItem): void => {
-  const existing = getCustomLocalSensors();
-  localStorage.setItem(LOCAL_SENSORS_KEY, JSON.stringify([...existing, sensor]));
+  return sensors.map((s) => {
+    if (s.type === 'temperature' && fbData.temperature != null) {
+      return {
+        ...s,
+        connection: { status: fbData.dht11_valide ? 'connected' : 'disconnected', lastSeen: fbLastSeen },
+        lastMeasurement: { value: Number(fbData.temperature.toFixed(1)), unit: '°C' },
+        source: 'firebase',
+      };
+    }
+    if (s.type === 'air_humidity' && fbData.humidite_air != null) {
+      return {
+        ...s,
+        connection: { status: fbData.dht11_valide ? 'connected' : 'disconnected', lastSeen: fbLastSeen },
+        lastMeasurement: { value: Number(fbData.humidite_air.toFixed(0)), unit: '%' },
+        source: 'firebase',
+      };
+    }
+    if (s.type === 'rain') {
+      return {
+        ...s,
+        connection: { status: 'connected', lastSeen: fbLastSeen },
+        lastMeasurement: { value: fbData.pluie ? 4.2 : 0, unit: 'mm' },
+        source: 'firebase',
+      };
+    }
+    if (s.type === 'flame') {
+      return {
+        ...s,
+        connection: { status: 'connected', lastSeen: fbLastSeen },
+        lastMeasurement: { value: fbData.flamme ? 1 : 0, unit: 'état' },
+        source: 'firebase',
+      };
+    }
+    if (s.type === 'flow') {
+      return {
+        ...s,
+        connection: { status: 'connected', lastSeen: fbLastSeen },
+        lastMeasurement: { value: Number(fbData.debit_eau.toFixed(2)), unit: 'L/min' },
+        source: 'firebase',
+      };
+    }
+    if (s.type === 'soil_moisture' && fbData.humidite_sol != null) {
+      return {
+        ...s,
+        connection: { status: 'connected', lastSeen: fbLastSeen },
+        lastMeasurement: { value: Number(fbData.humidite_sol.toFixed(1)), unit: '%' },
+        source: 'firebase',
+      };
+    }
+    return s;
+  });
 };
 
 export const computeOverviewAndZones = (sensors: SensorItem[]): {
@@ -369,51 +190,79 @@ export const computeOverviewAndZones = (sensors: SensorItem[]): {
 };
 
 export const fetchSensorsDashboard = async (): Promise<SensorsDashboardData> => {
-  // 1. Essayer l'API Backend ASP.NET Core (/api/sensors)
-  try {
-    const response = await api.get<{
-      overview: SensorOverview;
-      zones: SensorZone[];
-      sensors: SensorItem[];
-    }>('/sensors');
-
-    if (response.data && Array.isArray(response.data.sensors) && response.data.sensors.length > 0) {
-      const apiSensors = response.data.sensors.map((s) => ({
-        ...s,
-        source: 'api' as const,
-      }));
-      return {
-        overview: response.data.overview,
-        zones: response.data.zones,
-        sensors: apiSensors,
-        sourceMode: 'api',
-      };
-    }
-  } catch {
-    // Backend hors ligne ou non démarré : bascule transparente vers Firebase + données locales
-  }
-
-  // 2. Lire le nœud Firebase Realtime Database pour enrichir avec les mesures temps réel du Raspberry Pi
+  // 1. Lire le nœud Firebase Realtime Database en parallèle (pour enrichir les mesures temps réel)
   let fbPayload: FirebaseSensorPayload | null = null;
-  try {
-    const fbCfg = getStoredFirebaseConfig();
-    const fbRes = await fetchFirebaseSensors(fbCfg);
-    if (fbRes.status === 'live' && fbRes.data) {
-      fbPayload = fbRes.data;
+  const fbPromise = (async () => {
+    try {
+      const fbCfg = getStoredFirebaseConfig();
+      const fbRes = await fetchFirebaseSensors(fbCfg);
+      if (fbRes.status === 'live' && fbRes.data) {
+        fbPayload = fbRes.data;
+      }
+    } catch {
+      // Fallback sans Firebase
     }
+  })();
+
+  // 2. Toujours lire les zones et capteurs depuis PostgreSQL (/api/sensors et /api/zones)
+  try {
+    const [sensorsRes, zonesRes] = await Promise.all([
+      api.get<{
+        overview: SensorOverview;
+        zones: SensorZone[];
+        sensors: SensorItem[];
+      }>('/sensors'),
+      api.get<Array<{
+        id: string;
+        name: string;
+        crop?: string;
+        farmName?: string;
+        sensors?: Array<{ status?: string }>;
+      }>>('/zones').catch(() => ({ data: [] })),
+      fbPromise,
+    ]);
+
+    const rawSensors = Array.isArray(sensorsRes.data?.sensors) ? sensorsRes.data.sensors : [];
+    const apiSensors: SensorItem[] = rawSensors.map((s) => ({
+      ...s,
+      source: 'api' as const,
+    }));
+    const enriched = applyFirebasePayloadToSensors(apiSensors, fbPayload);
+    const computed = computeOverviewAndZones(enriched);
+
+    // Inclure aussi les zones PostgreSQL qui n'ont pas encore de capteurs
+    const zoneById = new Map<string, SensorZone>();
+    computed.zones.forEach((z) => zoneById.set(z.id || z.zoneId, z));
+    (zonesRes.data || []).forEach((pz) => {
+      if (!zoneById.has(pz.id)) {
+        zoneById.set(pz.id, {
+          id: pz.id,
+          zoneId: `zone_${String(pz.id).slice(0, 6)}`,
+          name: pz.name,
+          crop: pz.crop || null,
+          farmName: pz.farmName || null,
+          totalSensors: pz.sensors?.length || 0,
+          connectedSensors: (pz.sensors || []).filter((s) => s.status === 'connected').length,
+        });
+      }
+    });
+
+    return {
+      overview: computed.overview,
+      zones: Array.from(zoneById.values()).sort((a, b) => a.name.localeCompare(b.name, 'fr')),
+      sensors: enriched,
+      sourceMode: 'api',
+    };
   } catch {
-    // Fallback sans Firebase
+    await fbPromise;
+    // Backend indisponible : ne jamais inventer de fausses zones/capteurs (0 capteur)
+    return {
+      overview: { total: 0, connected: 0, disconnected: 0, lowBattery: 0 },
+      zones: [],
+      sensors: [],
+      sourceMode: 'api',
+    };
   }
-
-  const combined = [...buildDefaultSensorsSeed(fbPayload), ...getCustomLocalSensors()];
-  const { overview, zones } = computeOverviewAndZones(combined);
-
-  return {
-    overview,
-    zones,
-    sensors: combined,
-    sourceMode: fbPayload ? 'firebase-hybrid' : 'local-fallback',
-  };
 };
 
 export const fetchSensorHistory = async (sensor: SensorItem): Promise<SensorMeasurePoint[]> => {
@@ -471,45 +320,18 @@ export const createSensor = async (
   );
 
   if (isGuid) {
-    try {
-      const res = await api.post<SensorItem>('/sensors', {
-        sensorId: input.sensorId,
-        name: input.name,
-        type: input.type,
-        zoneId: matchedZone?.id || input.zoneId,
-        positionX: input.positionX,
-        positionY: input.positionY,
-        batteryAvailable: input.batteryAvailable,
-        batteryLevel: input.batteryAvailable ? input.batteryLevel : null,
-      });
-      return { ...res.data, source: 'api' };
-    } catch {
-      // Poursuit en stockage local si backend indisponible
-    }
+    const res = await api.post<SensorItem>('/sensors', {
+      sensorId: input.sensorId,
+      name: input.name,
+      type: input.type,
+      zoneId: matchedZone?.id || input.zoneId,
+      positionX: input.positionX,
+      positionY: input.positionY,
+      batteryAvailable: input.batteryAvailable,
+      batteryLevel: input.batteryAvailable ? input.batteryLevel : null,
+    });
+    return { ...res.data, source: 'api' };
   }
 
-  const newItem: SensorItem = {
-    sensorId: input.sensorId.trim(),
-    name: input.name.trim(),
-    type: input.type,
-    zoneId: matchedZone?.zoneId || input.zoneId,
-    zoneName: matchedZone?.name || input.zoneName || 'Nouvelle Zone',
-    parcelLabel: matchedZone?.parcelLabel || 'Parcelle personnalisée',
-    crop: matchedZone?.crop || null,
-    farmName: matchedZone?.farmName || 'Exploitation locale',
-    position: { x: input.positionX, y: input.positionY },
-    connection: { status: 'connected', lastSeen: new Date().toISOString() },
-    battery: {
-      available: input.batteryAvailable,
-      level: input.batteryAvailable ? input.batteryLevel : null,
-    },
-    lastMeasurement: {
-      value: null,
-      unit: getDefaultUnitForType(input.type),
-    },
-    source: 'local',
-  };
-
-  saveCustomLocalSensor(newItem);
-  return newItem;
+  throw new Error('Zone PostgreSQL invalide. Veuillez sélectionner une zone enregistrée en base.');
 };

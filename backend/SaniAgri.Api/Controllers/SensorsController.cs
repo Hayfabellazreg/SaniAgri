@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using SaniAgri.Api.Data;
 using SaniAgri.Api.DTOs;
 using SaniAgri.Api.Models;
+using SaniAgri.Api.Services;
 
 namespace SaniAgri.Api.Controllers;
 
@@ -14,11 +15,16 @@ namespace SaniAgri.Api.Controllers;
 public class SensorsController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly ISensorProvisioningService _provisioning;
     private readonly ILogger<SensorsController> _logger;
 
-    public SensorsController(AppDbContext db, ILogger<SensorsController> logger)
+    public SensorsController(
+        AppDbContext db,
+        ISensorProvisioningService provisioning,
+        ILogger<SensorsController> logger)
     {
         _db = db;
+        _provisioning = provisioning;
         _logger = logger;
     }
 
@@ -41,12 +47,13 @@ public class SensorsController : ControllerBase
             .AsNoTracking()
             .AsQueryable();
 
-        // Si l'utilisateur est un fermier, limiter aux zones de ses fermes
+        // Si l'utilisateur est un fermier, s'assurer que ses zones ont les capteurs standards et filtrer
         if (User.IsInRole("Farmer"))
         {
             var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (Guid.TryParse(userIdStr, out var farmerId))
             {
+                await _provisioning.EnsureFarmerProvisionedAsync(farmerId);
                 query = query.Where(s => s.Zone.Farm.FarmerId == farmerId);
             }
         }
@@ -227,12 +234,70 @@ public class SensorsController : ControllerBase
             return Conflict(new { message = $"Un capteur avec l'identifiant '{request.SensorId}' existe déjà." });
         }
 
+        var parsedType = ParseSensorType(request.Type);
+        if (parsedType == SensorType.SoilMoisture)
+        {
+            var hasOtherSoilZone = await _db.Sensors
+                .Include(s => s.Zone)
+                .AnyAsync(s =>
+                    s.Type == SensorType.SoilMoisture &&
+                    s.Zone.Farm.FarmerId == zone.Farm.FarmerId &&
+                    s.ZoneId != zone.Id);
+
+            if (hasOtherSoilZone)
+            {
+                return Conflict(new
+                {
+                    message = "Un capteur d'humidité du sol existe déjà dans une autre zone de cet utilisateur (1 seul capteur de sol réel)."
+                });
+            }
+        }
+
+        var isPumpRequest = parsedType == SensorType.Other &&
+            (request.Name.Contains("pompe", StringComparison.OrdinalIgnoreCase) ||
+             request.Type.Contains("pompe", StringComparison.OrdinalIgnoreCase) ||
+             request.SensorId.Contains("pompe", StringComparison.OrdinalIgnoreCase));
+
+        if (isPumpRequest)
+        {
+            var hasOtherPumpZone = await _db.Zones
+                .Include(z => z.Pumps)
+                .Include(z => z.Sensors)
+                .AnyAsync(z =>
+                    z.Farm.FarmerId == zone.Farm.FarmerId &&
+                    z.Id != zone.Id &&
+                    (z.Pumps.Any() || z.Sensors.Any(s =>
+                        s.Type == SensorType.Other &&
+                        (s.Name.ToLower().Contains("pompe") || s.SensorKey.ToLower().Contains("pompe")))));
+
+            if (hasOtherPumpZone)
+            {
+                return Conflict(new
+                {
+                    message = "Une pompe existe déjà dans une autre zone de cet utilisateur (1 seule pompe réelle)."
+                });
+            }
+
+            if (!await _db.Pumps.AnyAsync(p => p.ZoneId == zone.Id))
+            {
+                _db.Pumps.Add(new Pump
+                {
+                    ZoneId = zone.Id,
+                    Etat = false,
+                    Vitesse = 0,
+                    Mode = "manuel",
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                });
+            }
+        }
+
         var sensor = new Sensor
         {
             SensorKey = request.SensorId.Trim(),
             Name = request.Name.Trim(),
             Reference = string.IsNullOrWhiteSpace(request.Reference) ? request.SensorId.Trim() : request.Reference.Trim(),
-            Type = ParseSensorType(request.Type),
+            Type = parsedType,
             Etat = "connected",
             PositionX = request.PositionX,
             PositionY = request.PositionY,
@@ -291,6 +356,29 @@ public class SensorsController : ControllerBase
         await _db.SaveChangesAsync();
 
         return Ok(new SensorMeasurePointDto(measure.Id, measure.Valeur, measure.Unite, measure.Horodatage));
+    }
+
+    /// <summary>
+    /// Supprime un capteur par son identifiant (Guid ou SensorKey).
+    /// </summary>
+    [HttpDelete("{sensorKey}")]
+    public async Task<IActionResult> DeleteSensor(string sensorKey)
+    {
+        var sensor = await FindSensorByKeyOrGuid(sensorKey);
+        if (sensor == null)
+            return NotFound(new { message = "Capteur introuvable." });
+
+        if (sensor.Type == SensorType.Other &&
+            (sensor.Name.Contains("pompe", StringComparison.OrdinalIgnoreCase) ||
+             sensor.SensorKey.Contains("pompe", StringComparison.OrdinalIgnoreCase)))
+        {
+            var zonePumps = await _db.Pumps.Where(p => p.ZoneId == sensor.ZoneId).ToListAsync();
+            _db.Pumps.RemoveRange(zonePumps);
+        }
+
+        _db.Sensors.Remove(sensor);
+        await _db.SaveChangesAsync();
+        return NoContent();
     }
 
     private async Task<Sensor?> FindSensorByKeyOrGuid(string sensorKey)

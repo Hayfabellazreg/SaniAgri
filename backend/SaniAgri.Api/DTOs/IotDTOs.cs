@@ -26,8 +26,12 @@ public record MeasureDto(
     string Unite,
     DateTime Horodatage,
     string SensorReference,
+    string SensorName,
     string SensorType,
-    string ZoneName
+    string SensorTypeLabel,
+    string ZoneName,
+    string FarmName,
+    string FarmerName
 );
 
 public record MeasureQueryParams(
@@ -49,7 +53,24 @@ public record AlertDto(
     bool Lue,
     string SensorReference,
     string SensorType,
-    string ZoneName
+    string ZoneName,
+    string? FarmName = null,
+    string? FarmerName = null
+);
+
+public record TriggerAlertRequest(
+    [Required]
+    [MaxLength(100)]
+    string Type,
+
+    [Required]
+    [MaxLength(1000)]
+    string Message,
+
+    bool HasDefect = false,
+    string? RequestedLevel = null,
+    string? SensorKey = null,
+    Guid? ZoneId = null
 );
 
 // ── AgricultureTask ───────────────────────────────────────────────────────────

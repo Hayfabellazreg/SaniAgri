@@ -35,4 +35,7 @@ export interface UpdateFarmerInput {
   phoneNumber?: string;
   isActive: boolean;
   newPassword?: string;
+  farmName?: string;
+  farmLocation?: string;
+  farmArea?: number;
 }

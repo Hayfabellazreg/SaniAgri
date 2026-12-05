@@ -9,15 +9,14 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.api import routes
+from app.services.analysis_service import is_plant_model_loaded
+from app.services.irrigation_service import is_irrigation_model_loaded
 import os
 
 app = FastAPI(
     title="SaniAgri AI Service",
-    description=(
-        "Service d'intelligence artificielle pour la détection des maladies des plantes.\n\n"
-        "**Note**: En mode développement, les réponses sont simulées et clairement identifiées comme telles."
-    ),
-    version="0.1.0",
+    description="Service d'intelligence artificielle pour la détection des maladies des plantes et le pilotage d'arrosage.",
+    version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
 )
@@ -25,8 +24,8 @@ app = FastAPI(
 # CORS — autorise le backend .NET et le frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5000", "http://localhost:8080", "http://localhost:5173", "http://backend:8080"],
-    allow_credentials=True,
+    allow_origins=["*"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -43,10 +42,14 @@ async def root():
 
 @app.get("/health", tags=["Santé"])
 async def health_check():
-    """Vérifie que le service IA est opérationnel."""
+    """Vérifie que le service IA et les deux modèles sont opérationnels."""
+    plant_ok = is_plant_model_loaded()
+    irrigation_ok = is_irrigation_model_loaded()
     return {
         "status": "ok",
         "service": "SaniAgri AI Service",
         "environment": os.getenv("AI_SERVICE_ENV", "development"),
-        "model_loaded": False,  # True quand le vrai modèle sera chargé (Sprint 5)
+        "model_loaded": plant_ok and irrigation_ok,
+        "plant_model_loaded": plant_ok,
+        "irrigation_model_loaded": irrigation_ok,
     }

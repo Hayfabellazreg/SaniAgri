@@ -1,6 +1,16 @@
 // ── Sensor ────────────────────────────────────────────────────────────────────
 
-export type SensorType = 'Temperature' | 'Humidity' | 'SoilMoisture' | 'Ph' | 'Light' | 'Wind' | 'Rain' | 'Other';
+export type SensorType =
+  | 'Temperature'
+  | 'Humidity'
+  | 'SoilMoisture'
+  | 'Ph'
+  | 'Light'
+  | 'Wind'
+  | 'Rain'
+  | 'Flow'
+  | 'Flame'
+  | 'Other';
 export type SensorEtat = 'actif' | 'inactif' | 'batterie_faible';
 
 export interface Sensor {
@@ -25,8 +35,12 @@ export interface Measure {
   unite: string;
   horodatage: string;
   sensorReference: string;
+  sensorName?: string;
   sensorType: SensorType;
+  sensorTypeLabel?: string;
   zoneName: string;
+  farmName?: string;
+  farmerName?: string;
 }
 
 export interface MeasuresResponse {
@@ -37,7 +51,7 @@ export interface MeasuresResponse {
 
 // ── Alert ─────────────────────────────────────────────────────────────────────
 
-export type AlertNiveau = 'critique' | 'avertissement' | 'info';
+export type AlertNiveau = 'critical' | 'warning' | 'info' | 'critique' | 'avertissement';
 
 export interface Alert {
   id: string;
@@ -49,6 +63,8 @@ export interface Alert {
   sensorReference: string;
   sensorType: SensorType;
   zoneName: string;
+  farmName?: string | null;
+  farmerName?: string | null;
 }
 
 // ── AgricultureTask ───────────────────────────────────────────────────────────

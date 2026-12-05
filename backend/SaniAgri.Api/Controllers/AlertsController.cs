@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SaniAgri.Api.Data;
 using SaniAgri.Api.DTOs;
+using SaniAgri.Api.Models;
 
 namespace SaniAgri.Api.Controllers;
 
@@ -13,54 +14,182 @@ namespace SaniAgri.Api.Controllers;
 public class AlertsController : ControllerBase
 {
     private readonly AppDbContext _db;
-    public AlertsController(AppDbContext db) { _db = db; }
 
-    /// <summary>Toutes les alertes du fermier.</summary>
-    [HttpGet]
-    public async Task<IActionResult> GetAlerts([FromQuery] bool? nonLuesOnly)
+    private static readonly HashSet<string> CriticalDefectTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        var farmerId = GetFarmerId();
-        if (farmerId == null) return Unauthorized(new MessageResponse("Non authentifié."));
+        "flamme_detectee",
+        "maladie_detectee",
+        "defaut_capteur",
+        "capteur_hors_ligne",
+        "defaut_critique",
+        "defaut_pompe"
+    };
+
+    private static readonly HashSet<string> InfoTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "resume_hebdomadaire",
+        "information",
+        "info_hebdomadaire",
+        "arrosage_info"
+    };
+
+    public AlertsController(AppDbContext db)
+    {
+        _db = db;
+    }
+
+    /// <summary>
+    /// Toutes les alertes (fermier : ses fermes ; admin : toutes les fermes).
+    /// Génère automatiquement l'alerte d'information hebdomadaire si nécessaire.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> GetAlerts(
+        [FromQuery] bool? nonLuesOnly,
+        [FromQuery] string? niveau = null)
+    {
+        var userId = GetCurrentUserId();
+        if (userId == null) return Unauthorized(new MessageResponse("Non authentifié."));
+
+        var isAdmin = User.IsInRole("Admin");
+
+        await EnsureWeeklyInfoAlertsAsync(isAdmin ? null : userId.Value);
 
         var query = _db.Alerts
-            .Include(a => a.Sensor).ThenInclude(s => s.Zone).ThenInclude(z => z.Farm)
-            .Where(a => a.Sensor.Zone.Farm.FarmerId == farmerId);
+            .Include(a => a.Sensor)
+                .ThenInclude(s => s.Zone)
+                    .ThenInclude(z => z.Farm)
+                        .ThenInclude(f => f.Farmer)
+            .AsQueryable();
+
+        if (!isAdmin)
+            query = query.Where(a => a.Sensor.Zone.Farm.FarmerId == userId.Value);
 
         if (nonLuesOnly == true)
             query = query.Where(a => !a.Lue);
 
-        var alerts = await query.OrderByDescending(a => a.DateCreation).ToListAsync();
+        var alerts = await query
+            .OrderByDescending(a => a.DateCreation)
+            .Take(200)
+            .ToListAsync();
 
-        return Ok(alerts.Select(a => new AlertDto(
-            a.Id, a.Type, a.Niveau, a.Message, a.DateCreation, a.Lue,
-            a.Sensor.Reference, a.Sensor.Type.ToString(), a.Sensor.Zone.Name
-        )));
+        var dtos = alerts.Select(MapToDto).ToList();
+
+        if (!string.IsNullOrWhiteSpace(niveau) && !niveau.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            var normalizedTarget = NormalizeLevel(niveau, null, false);
+            dtos = dtos.Where(d => d.Niveau == normalizedTarget).ToList();
+        }
+
+        return Ok(dtos);
     }
 
-    /// <summary>Nombre d'alertes non lues (pour le badge sidebar).</summary>
+    /// <summary>Nombre d'alertes non lues (pour la cloche de notification et la sidebar).</summary>
     [HttpGet("count-unread")]
     public async Task<IActionResult> CountUnread()
     {
-        var farmerId = GetFarmerId();
-        if (farmerId == null) return Unauthorized();
+        var userId = GetCurrentUserId();
+        if (userId == null) return Unauthorized();
 
-        var count = await _db.Alerts
-            .Include(a => a.Sensor).ThenInclude(s => s.Zone).ThenInclude(z => z.Farm)
-            .CountAsync(a => a.Sensor.Zone.Farm.FarmerId == farmerId && !a.Lue);
+        var isAdmin = User.IsInRole("Admin");
+        await EnsureWeeklyInfoAlertsAsync(isAdmin ? null : userId.Value);
 
+        var query = _db.Alerts
+            .Include(a => a.Sensor)
+                .ThenInclude(s => s.Zone)
+                    .ThenInclude(z => z.Farm)
+            .Where(a => !a.Lue);
+
+        if (!isAdmin)
+            query = query.Where(a => a.Sensor.Zone.Farm.FarmerId == userId.Value);
+
+        var count = await query.CountAsync();
         return Ok(new { count });
+    }
+
+    /// <summary>
+    /// Déclenche une alerte applicative en respectant les 3 niveaux :
+    /// - critical : uniquement si un défaut est présent (maladie, flamme, défaut matériel)
+    /// - warning  : avertissement (seuil, batterie faible, besoin d'arrosage)
+    /// - info     : information générale / hebdomadaire
+    /// </summary>
+    [HttpPost("trigger")]
+    public async Task<ActionResult<AlertDto>> TriggerAlert([FromBody] TriggerAlertRequest request)
+    {
+        var userId = GetCurrentUserId();
+        if (userId == null) return Unauthorized(new MessageResponse("Non authentifié."));
+
+        var isAdmin = User.IsInRole("Admin");
+
+        var sensorQuery = _db.Sensors
+            .Include(s => s.Zone)
+                .ThenInclude(z => z.Farm)
+                    .ThenInclude(f => f.Farmer)
+            .AsQueryable();
+
+        if (!isAdmin)
+            sensorQuery = sensorQuery.Where(s => s.Zone.Farm.FarmerId == userId.Value);
+
+        Sensor? targetSensor = null;
+        if (!string.IsNullOrWhiteSpace(request.SensorKey))
+        {
+            targetSensor = await sensorQuery.FirstOrDefaultAsync(s =>
+                s.SensorKey == request.SensorKey || s.Reference == request.SensorKey);
+        }
+
+        if (targetSensor == null && request.ZoneId.HasValue)
+        {
+            targetSensor = await sensorQuery.FirstOrDefaultAsync(s => s.ZoneId == request.ZoneId.Value);
+        }
+
+        targetSensor ??= await sensorQuery.OrderBy(s => s.CreatedAt).FirstOrDefaultAsync();
+        if (targetSensor == null)
+        {
+            return BadRequest(new MessageResponse("Aucun capteur disponible pour rattacher l'alerte."));
+        }
+
+        var level = NormalizeLevel(request.RequestedLevel, request.Type, request.HasDefect);
+
+        // Anti-doublon sur une fenêtre de 15 minutes pour éviter le spam temps réel
+        var cutoff = DateTime.UtcNow.AddMinutes(-15);
+        var duplicate = await _db.Alerts.FirstOrDefaultAsync(a =>
+            a.SensorId == targetSensor.Id &&
+            a.Type == request.Type &&
+            a.Message == request.Message &&
+            a.DateCreation >= cutoff);
+
+        if (duplicate != null)
+        {
+            return Ok(MapToDto(duplicate));
+        }
+
+        var alert = new Alert
+        {
+            Type = request.Type.Trim(),
+            Niveau = level,
+            Message = request.Message.Trim(),
+            DateCreation = DateTime.UtcNow,
+            Lue = false,
+            SensorId = targetSensor.Id,
+            Sensor = targetSensor
+        };
+
+        _db.Alerts.Add(alert);
+        await _db.SaveChangesAsync();
+
+        return Ok(MapToDto(alert));
     }
 
     /// <summary>Marquer une alerte comme lue.</summary>
     [HttpPut("{id:guid}/read")]
     public async Task<IActionResult> MarkRead(Guid id)
     {
-        var farmerId = GetFarmerId();
-        if (farmerId == null) return Unauthorized();
+        var userId = GetCurrentUserId();
+        if (userId == null) return Unauthorized();
 
+        var isAdmin = User.IsInRole("Admin");
         var alert = await _db.Alerts
             .Include(a => a.Sensor).ThenInclude(s => s.Zone).ThenInclude(z => z.Farm)
-            .FirstOrDefaultAsync(a => a.Id == id && a.Sensor.Zone.Farm.FarmerId == farmerId);
+            .FirstOrDefaultAsync(a => a.Id == id && (isAdmin || a.Sensor.Zone.Farm.FarmerId == userId.Value));
 
         if (alert == null) return NotFound(new MessageResponse("Alerte introuvable."));
 
@@ -69,16 +198,17 @@ public class AlertsController : ControllerBase
         return Ok(new MessageResponse("Alerte marquée comme lue."));
     }
 
-    /// <summary>Marquer toutes les alertes du fermier comme lues.</summary>
+    /// <summary>Marquer toutes les alertes comme lues.</summary>
     [HttpPut("read-all")]
     public async Task<IActionResult> MarkAllRead()
     {
-        var farmerId = GetFarmerId();
-        if (farmerId == null) return Unauthorized();
+        var userId = GetCurrentUserId();
+        if (userId == null) return Unauthorized();
 
+        var isAdmin = User.IsInRole("Admin");
         var alerts = await _db.Alerts
             .Include(a => a.Sensor).ThenInclude(s => s.Zone).ThenInclude(z => z.Farm)
-            .Where(a => a.Sensor.Zone.Farm.FarmerId == farmerId && !a.Lue)
+            .Where(a => !a.Lue && (isAdmin || a.Sensor.Zone.Farm.FarmerId == userId.Value))
             .ToListAsync();
 
         foreach (var a in alerts) a.Lue = true;
@@ -87,7 +217,132 @@ public class AlertsController : ControllerBase
         return Ok(new MessageResponse($"{alerts.Count} alertes marquées comme lues."));
     }
 
-    private Guid? GetFarmerId()
+    /// <summary>Supprimer une alerte.</summary>
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> DeleteAlert(Guid id)
+    {
+        var userId = GetCurrentUserId();
+        if (userId == null) return Unauthorized();
+
+        var isAdmin = User.IsInRole("Admin");
+        var alert = await _db.Alerts
+            .Include(a => a.Sensor).ThenInclude(s => s.Zone).ThenInclude(z => z.Farm)
+            .FirstOrDefaultAsync(a => a.Id == id && (isAdmin || a.Sensor.Zone.Farm.FarmerId == userId.Value));
+
+        if (alert == null) return NotFound(new MessageResponse("Alerte introuvable."));
+
+        _db.Alerts.Remove(alert);
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private async Task EnsureWeeklyInfoAlertsAsync(Guid? targetFarmerId)
+    {
+        var weekAgo = DateTime.UtcNow.AddDays(-7);
+
+        var farmersQuery = _db.Farmers
+            .Include(f => f.Farms)
+                .ThenInclude(farm => farm.Zones)
+                    .ThenInclude(z => z.Sensors)
+                        .ThenInclude(s => s.Measures)
+            .AsQueryable();
+
+        if (targetFarmerId.HasValue)
+            farmersQuery = farmersQuery.Where(f => f.Id == targetFarmerId.Value);
+
+        var farmers = await farmersQuery.ToListAsync();
+        var added = false;
+
+        foreach (var farmer in farmers)
+        {
+            var farmerSensors = farmer.Farms
+                .SelectMany(f => f.Zones)
+                .SelectMany(z => z.Sensors)
+                .ToList();
+
+            if (farmerSensors.Count == 0) continue;
+
+            var sensorIds = farmerSensors.Select(s => s.Id).ToList();
+            var hasRecentWeekly = await _db.Alerts.AnyAsync(a =>
+                sensorIds.Contains(a.SensorId) &&
+                a.Type == "resume_hebdomadaire" &&
+                a.DateCreation >= weekAgo);
+
+            if (hasRecentWeekly) continue;
+
+            var connectedCount = farmerSensors.Count(s => s.Etat == "connected" || s.Etat == "actif");
+            var primarySensor = farmerSensors.FirstOrDefault(s => s.Type == SensorType.SoilMoisture) ?? farmerSensors[0];
+            var soilMeasure = farmerSensors
+                .Where(s => s.Type == SensorType.SoilMoisture)
+                .SelectMany(s => s.Measures)
+                .OrderByDescending(m => m.Horodatage)
+                .FirstOrDefault();
+
+            var soilText = soilMeasure != null ? $" Humidité du sol actuelle : {soilMeasure.Valeur:F1}%." : string.Empty;
+
+            _db.Alerts.Add(new Alert
+            {
+                Type = "resume_hebdomadaire",
+                Niveau = "info",
+                Message = $"Information hebdomadaire — Vos {farmerSensors.Count} capteurs ({connectedCount} connectés) ont bien été supervisés cette semaine.{soilText}",
+                DateCreation = DateTime.UtcNow,
+                Lue = false,
+                SensorId = primarySensor.Id
+            });
+            added = true;
+        }
+
+        if (added)
+        {
+            await _db.SaveChangesAsync();
+        }
+    }
+
+    private static string NormalizeLevel(string? requestedLevel, string? type, bool hasDefect)
+    {
+        // Critical uniquement s'il y a un défaut ou une anomalie critique avérée
+        if (hasDefect || (!string.IsNullOrWhiteSpace(type) && CriticalDefectTypes.Contains(type.Trim())))
+            return "critical";
+
+        if (!string.IsNullOrWhiteSpace(type) && InfoTypes.Contains(type.Trim()))
+            return "info";
+
+        return requestedLevel?.Trim().ToLowerInvariant() switch
+        {
+            "critical" or "critique" when hasDefect => "critical",
+            "info" or "information" => "info",
+            _ => "warning"
+        };
+    }
+
+    private static AlertDto MapToDto(Alert a)
+    {
+        var rawLevel = a.Niveau.Trim().ToLowerInvariant();
+        var canonicalLevel = rawLevel switch
+        {
+            "critique" or "critical" => "critical",
+            "info" or "information" => "info",
+            _ => "warning"
+        };
+
+        return new AlertDto(
+            a.Id,
+            a.Type,
+            canonicalLevel,
+            a.Message,
+            a.DateCreation,
+            a.Lue,
+            a.Sensor.Reference,
+            a.Sensor.Type.ToString(),
+            a.Sensor.Zone.Name,
+            a.Sensor.Zone.Farm.Name,
+            $"{a.Sensor.Zone.Farm.Farmer.FirstName} {a.Sensor.Zone.Farm.Farmer.LastName}".Trim()
+        );
+    }
+
+    private Guid? GetCurrentUserId()
     {
         var idStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
         return Guid.TryParse(idStr, out var id) ? id : null;

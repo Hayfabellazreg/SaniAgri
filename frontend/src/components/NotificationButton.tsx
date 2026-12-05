@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 export interface AlertNotification {
   id: string;
@@ -17,7 +19,6 @@ interface NotificationButtonProps {
   onMarkAsRead: (id: string) => void;
   onMarkAllAsRead: () => void;
   onDeleteAlert: (id: string) => void;
-  onSelectCategory?: (category: 'all' | 'system' | 'hardware' | 'mqtt') => void;
 }
 
 export const NotificationButton: React.FC<NotificationButtonProps> = ({
@@ -25,21 +26,17 @@ export const NotificationButton: React.FC<NotificationButtonProps> = ({
   onMarkAsRead,
   onMarkAllAsRead,
   onDeleteAlert,
-  onSelectCategory,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [activeFilter, setActiveFilter] = useState<'all' | 'system' | 'hardware' | 'mqtt'>('all');
+  const [severityFilter, setSeverityFilter] = useState<'all' | 'critical' | 'warning' | 'info'>('all');
+  const navigate = useNavigate();
+  const { user } = useAuth();
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const handleFilterChange = (filter: 'all' | 'system' | 'hardware' | 'mqtt') => {
-    setActiveFilter(filter);
-    onSelectCategory?.(filter);
-  };
-
   const filteredNotifications = notifications.filter((n) => {
-    if (activeFilter === 'all') return true;
-    return n.category === activeFilter;
+    if (severityFilter === 'all') return true;
+    return n.severity === severityFilter;
   });
 
   const getSeverityBadge = (severity: 'critical' | 'warning' | 'info') => {
@@ -47,7 +44,7 @@ export const NotificationButton: React.FC<NotificationButtonProps> = ({
       case 'critical':
         return <span className="notif-pill notif-pill-danger">Critique</span>;
       case 'warning':
-        return <span className="notif-pill notif-pill-warning">Attention</span>;
+        return <span className="notif-pill notif-pill-warning">Warning</span>;
       case 'info':
       default:
         return <span className="notif-pill notif-pill-info">Info</span>;
@@ -58,24 +55,26 @@ export const NotificationButton: React.FC<NotificationButtonProps> = ({
     switch (category) {
       case 'system':
         return (
-          <span className="notif-cat-icon notif-cat-system" title="Alerte Système">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <span className="notif-cat-icon notif-cat-system" title="Information / Système">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
           </span>
         );
       case 'hardware':
         return (
           <span className="notif-cat-icon notif-cat-hardware" title="Alerte Matériel / Capteur">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           </span>
         );
       case 'mqtt':
         return (
-          <span className="notif-cat-icon notif-cat-mqtt" title="Alerte Connectivité MQTT">
+          <span className="notif-cat-icon notif-cat-mqtt" title="Connectivité IoT">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
           </span>
         );
     }
   };
+
+  const alertsRoute = user?.role === 'Admin' ? '/alerts' : '/farmer/alerts';
 
   return (
     <div className="notification-button-wrapper">
@@ -98,7 +97,6 @@ export const NotificationButton: React.FC<NotificationButtonProps> = ({
         )}
       </button>
 
-      {/* Quick Drawer Panel */}
       {isOpen && (
         <>
           <div className="notification-overlay-backdrop" onClick={() => setIsOpen(false)} />
@@ -110,7 +108,7 @@ export const NotificationButton: React.FC<NotificationButtonProps> = ({
                     <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
                     <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                   </svg>
-                  <span>Centre des Alertes</span>
+                  <span>Notifications &amp; Alertes</span>
                 </div>
                 <span className="notif-drawer-badge">{unreadCount} non lue{unreadCount > 1 ? 's' : ''}</span>
               </div>
@@ -124,39 +122,37 @@ export const NotificationButton: React.FC<NotificationButtonProps> = ({
               </button>
             </div>
 
-            {/* Quick Filters */}
             <div className="notif-drawer-filters">
               <button
                 type="button"
-                className={`notif-filter-chip ${activeFilter === 'all' ? 'active' : ''}`}
-                onClick={() => handleFilterChange('all')}
+                className={`notif-filter-chip ${severityFilter === 'all' ? 'active' : ''}`}
+                onClick={() => setSeverityFilter('all')}
               >
                 Toutes ({notifications.length})
               </button>
               <button
                 type="button"
-                className={`notif-filter-chip ${activeFilter === 'system' ? 'active' : ''}`}
-                onClick={() => handleFilterChange('system')}
+                className={`notif-filter-chip ${severityFilter === 'critical' ? 'active' : ''}`}
+                onClick={() => setSeverityFilter('critical')}
               >
-                Système ({notifications.filter((n) => n.category === 'system').length})
+                Critical ({notifications.filter((n) => n.severity === 'critical').length})
               </button>
               <button
                 type="button"
-                className={`notif-filter-chip ${activeFilter === 'hardware' ? 'active' : ''}`}
-                onClick={() => handleFilterChange('hardware')}
+                className={`notif-filter-chip ${severityFilter === 'warning' ? 'active' : ''}`}
+                onClick={() => setSeverityFilter('warning')}
               >
-                Matériel ({notifications.filter((n) => n.category === 'hardware').length})
+                Warning ({notifications.filter((n) => n.severity === 'warning').length})
               </button>
               <button
                 type="button"
-                className={`notif-filter-chip ${activeFilter === 'mqtt' ? 'active' : ''}`}
-                onClick={() => handleFilterChange('mqtt')}
+                className={`notif-filter-chip ${severityFilter === 'info' ? 'active' : ''}`}
+                onClick={() => setSeverityFilter('info')}
               >
-                MQTT ({notifications.filter((n) => n.category === 'mqtt').length})
+                Info ({notifications.filter((n) => n.severity === 'info').length})
               </button>
             </div>
 
-            {/* Actions rapides */}
             <div className="notif-drawer-toolbar">
               <button
                 type="button"
@@ -166,16 +162,21 @@ export const NotificationButton: React.FC<NotificationButtonProps> = ({
               >
                 Tout marquer comme lu
               </button>
+              <button
+                type="button"
+                className="notif-action-link"
+                onClick={() => {
+                  setIsOpen(false);
+                  navigate(alertsRoute);
+                }}
+              >
+                Ouvrir la page Alertes →
+              </button>
             </div>
 
-            {/* List */}
             <div className="notif-drawer-list">
               {filteredNotifications.length === 0 ? (
                 <div className="notif-empty-state">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                    <polyline points="22 4 12 14.01 9 11.01" />
-                  </svg>
                   <p>Aucune alerte dans cette catégorie</p>
                   <span>Tous les voyants sont au vert sur vos installations.</span>
                 </div>
@@ -198,7 +199,7 @@ export const NotificationButton: React.FC<NotificationButtonProps> = ({
                       <div className="notif-item-meta">
                         <span className="notif-meta-time">{notif.timestamp}</span>
                         {notif.farmName && (
-                          <span className="notif-meta-tag">Ferme: {notif.farmName}</span>
+                          <span className="notif-meta-tag">{notif.farmName}</span>
                         )}
                         {notif.deviceCode && (
                           <span className="notif-meta-code">{notif.deviceCode}</span>

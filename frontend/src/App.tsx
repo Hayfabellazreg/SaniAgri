@@ -17,7 +17,11 @@ import { SensorsPage } from './pages/SensorsPage';
 import { AlertsPage } from './pages/AlertsPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { CalendarPage } from './pages/CalendarPage';
+import { ArrosagePage } from './pages/ArrosagePage';
+import { DiagnosticPage } from './pages/DiagnosticPage';
 import { SupportProvider } from './context/SupportContext';
+import { NotificationProvider, useNotifications } from './context/NotificationContext';
+import { NotificationButton } from './components/NotificationButton';
 
 // Composant de route protégée avec vérification de rôle et blocage si première connexion requise
 const ProtectedRoute: React.FC<{
@@ -93,13 +97,33 @@ const PublicRoute: React.FC<{ children: React.ReactElement }> = ({ children }) =
   return children;
 };
 
+const GlobalNotificationAnchor: React.FC = () => {
+  const { user, isAuthenticated } = useAuth();
+  const { notifications, markAsRead, markAllAsRead, deleteAlert } = useNotifications();
+
+  if (!isAuthenticated || user?.mustChangePassword) return null;
+
+  return (
+    <div className="global-notif-anchor">
+      <NotificationButton
+        notifications={notifications}
+        onMarkAsRead={markAsRead}
+        onMarkAllAsRead={markAllAsRead}
+        onDeleteAlert={deleteAlert}
+      />
+    </div>
+  );
+};
+
 export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <SupportProvider>
-          <BrowserRouter>
-            <Routes>
+        <NotificationProvider>
+          <SupportProvider>
+            <BrowserRouter>
+              <GlobalNotificationAnchor />
+              <Routes>
               {/* Routes d'authentification publiques */}
               <Route
                 path="/login"
@@ -260,12 +284,57 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route
+                path="/farmer/arrosage"
+                element={
+                  <ProtectedRoute requiredRole="Farmer">
+                    <ArrosagePage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/arrosage"
+                element={<Navigate to="/farmer/arrosage" replace />}
+              />
+              <Route
+                path="/history"
+                element={
+                  <ProtectedRoute requiredRole="Admin">
+                    <HistoryPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/alerts"
+                element={
+                  <ProtectedRoute requiredRole="Admin">
+                    <AlertsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/diagnostic"
+                element={
+                  <ProtectedRoute requiredRole="Admin">
+                    <DiagnosticPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/farmer/diagnostic"
+                element={
+                  <ProtectedRoute requiredRole="Farmer">
+                    <DiagnosticPage />
+                  </ProtectedRoute>
+                }
+              />
 
               {/* Fallback vers la racine */}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </BrowserRouter>
         </SupportProvider>
+        </NotificationProvider>
       </AuthProvider>
     </ThemeProvider>
   );

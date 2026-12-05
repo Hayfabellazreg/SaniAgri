@@ -74,16 +74,16 @@ const SENSOR_STATUS_META: Record<
 
 const getSensorIconSvg = (type: string): string => {
   const t = type.toLowerCase();
-  if (t.includes('humidité') || t.includes('sol')) {
+  if (t.includes('sol') || t.includes('humidité')) {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>`;
   }
-  if (t.includes('temp') || t.includes('climat')) {
+  if (t.includes('dht11') || t.includes('temp') || t.includes('climat')) {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>`;
   }
-  if (t.includes('ph') || t.includes('qualit')) {
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-4.5 9A2 2 0 0 0 7.3 21h9.4a2 2 0 0 0 1.8-3L14 9V3"/></svg>`;
+  if (t.includes('pompe')) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>`;
   }
-  if (t.includes('débit') || t.includes('eau')) {
+  if (t.includes('débit') || t.includes('deb') || t.includes('eau')) {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg>`;
   }
   if (t.includes('pluie')) {
@@ -142,13 +142,21 @@ const fmtArea = (sqm: number) => `${fmtHa(sqm)} (${nf(sqm, 0)} m²)`;
 const fmtCoord = (ll: [number, number]) => `${ll[0].toFixed(6)}, ${ll[1].toFixed(6)}`;
 
 const SENSOR_TYPES = [
-  { label: 'Humidité du sol', code: 'SOL' },
-  { label: 'Température & Climat', code: 'CLIM' },
-  { label: 'pH & Qualité du sol', code: 'PH' },
-  { label: "Niveau d'eau / Débit", code: 'DEB' },
-  { label: 'Pluviomètre / Pluie', code: 'PLUIE' },
-  { label: 'Détecteur Flamme IR', code: 'FLAM' },
+  { label: 'Capteur de sol', code: 'SOL' },
+  { label: 'DHT11 (Température & Air)', code: 'DHT11' },
+  { label: 'Capteur de pluie', code: 'PLUIE' },
+  { label: 'Capteur de flamme', code: 'FLAM' },
+  { label: 'Débitmètre', code: 'DEB' },
+  { label: 'Pompe', code: 'POMPE' },
 ];
+
+const isSoilSensorType = (t: string): boolean => {
+  const lower = (t || '').toLowerCase();
+  return lower.includes('sol') || (lower.includes('humidit') && !lower.includes('air') && !lower.includes('dht'));
+};
+
+const isPumpSensorType = (t: string): boolean =>
+  (t || '').toLowerCase().includes('pompe');
 
 const CROPS = [
   { name: 'Oliviers (Chemlali / Sayali)', icon: '' },
@@ -534,21 +542,102 @@ export const CartographyPage: React.FC = () => {
   const draftSensorMarkersRef = useRef<{ [id: string]: any }>({});
   const draftCenterMarkerRef = useRef<any>(null);
   const draftPolyRef = useRef<any>(null);
+  const sensorsListRef = useRef<HTMLDivElement>(null);
 
-  // Charger les fermiers depuis l'API backend si disponible
+  // Charger les fermiers ET les zones réelles depuis PostgreSQL
   useEffect(() => {
-    const loadBackendFarmers = async () => {
+    const loadBackendData = async () => {
       try {
-        const res = await api.get<Farmer[]>('/farmers');
-        if (Array.isArray(res.data) && res.data.length > 0) {
-          setFarmers(res.data);
+        const [farmersRes, zonesRes] = await Promise.all([
+          api.get<Farmer[]>('/farmers'),
+          api.get<Array<{
+            id: string;
+            name: string;
+            crop?: string;
+            areaHectares?: number;
+            farmerId: string;
+            farmerName: string;
+            coordonnees?: string | null;
+            sensors?: Array<{
+              id: string;
+              sensorId: string;
+              name: string;
+              type: string;
+              dx: number;
+              dy: number;
+              status?: SensorMapStatus;
+              batteryAvailable?: boolean;
+              batteryLevel?: number | null;
+            }>;
+          }>>('/zones').catch(() => ({ data: null })),
+        ]);
+
+        if (Array.isArray(farmersRes.data) && farmersRes.data.length > 0) {
+          setFarmers(farmersRes.data);
+          setSelectedFarmerId((prev) => {
+            if (user?.role === 'Farmer') {
+              const matched = farmersRes.data.find(
+                (f) => f.id === user.id || f.email?.toLowerCase() === user.email?.toLowerCase()
+              );
+              return matched ? matched.id : user.id;
+            }
+            return farmersRes.data.some((f) => f.id === prev) ? prev : farmersRes.data[0].id;
+          });
+        }
+
+        if (Array.isArray(zonesRes.data)) {
+          const dbZones: ZoneFeature[] = zonesRes.data.map((pz, idx) => {
+            let geom: { center?: [number, number]; w?: number; h?: number; rot?: number } = {};
+            if (pz.coordonnees) {
+              try {
+                geom = JSON.parse(pz.coordonnees);
+              } catch {
+                // ignore invalid JSON
+              }
+            }
+            const areaSqm = (pz.areaHectares || 2.0) * 10000;
+            const side = Math.max(80, Math.round(Math.sqrt(areaSqm)));
+            return {
+              id: idx + 1000,
+              farmerId: pz.farmerId,
+              farmerName: pz.farmerName,
+              name: pz.name,
+              crop: pz.crop || 'Culture mixte',
+              center: geom.center || [
+                Number((SANIA_DEFAULT_COORDS[0] + (idx % 3) * 0.0018).toFixed(6)),
+                Number((SANIA_DEFAULT_COORDS[1] + Math.floor(idx / 3) * 0.0018).toFixed(6)),
+              ],
+              w: geom.w || side,
+              h: geom.h || Math.round(side * 0.8),
+              rot: geom.rot ?? 10,
+              status: 'sain',
+              disease: 'Aucune',
+              conf: 95,
+              moist: 55,
+              irr: 'Micro-irrigation',
+              yield: 80,
+              sensors: (pz.sensors || []).map((s) => ({
+                id: String(s.id),
+                sensorId: s.sensorId,
+                name: s.name,
+                type: s.type,
+                dx: s.dx || 0,
+                dy: s.dy || 0,
+                status: (s.status as SensorMapStatus) || 'connected',
+                batteryAvailable: Boolean(s.batteryAvailable),
+                batteryLevel: s.batteryLevel ?? null,
+                lastValue: 'N/D',
+              })),
+            };
+          });
+          setZones(dbZones);
         }
       } catch {
         // Mode offline/mock
       }
     };
-    loadBackendFarmers();
-  }, []);
+    loadBackendData();
+  }, [user]);
 
   // Détection et injection robuste de Leaflet si nécessaire
   useEffect(() => {
@@ -1141,9 +1230,9 @@ export const CartographyPage: React.FC = () => {
       sensors: [
         {
           id: `s-${Date.now()}-1`,
-          sensorId: `SOL-${farmerZonesCount + 1}1`,
-          name: 'Sonde Humidité Sol 1',
-          type: 'Humidité du sol',
+          sensorId: `DHT11-${farmerZonesCount + 1}1`,
+          name: 'DHT11 (Température & Air)',
+          type: 'DHT11 (Température & Air)',
           dx: -35,
           dy: 20,
           status: 'connected',
@@ -1172,7 +1261,7 @@ export const CartographyPage: React.FC = () => {
   };
 
   // Sauvegarder la zone (uniquement Administrateur)
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
     if (!isAdmin || !editingDraft) return;
 
     if (!editingDraft.name.trim()) {
@@ -1188,16 +1277,72 @@ export const CartographyPage: React.FC = () => {
       return;
     }
 
+    // Règle matérielle stricte : 1 seul capteur de sol et 1 seule pompe sur l'ensemble des zones d'un fermier
+    const otherFarmerZones = zones.filter(
+      (z) => z.farmerId === editingDraft.farmerId && z.id !== editingDraft.id
+    );
+    const soilCountInDraft = editingDraft.sensors.filter((s) => isSoilSensorType(s.type)).length;
+    const pumpCountInDraft = editingDraft.sensors.filter((s) => isPumpSensorType(s.type)).length;
+    const soilExistsElsewhere = otherFarmerZones.some((z) =>
+      z.sensors.some((s) => isSoilSensorType(s.type))
+    );
+    const pumpExistsElsewhere = otherFarmerZones.some((z) =>
+      z.sensors.some((s) => isPumpSensorType(s.type))
+    );
+
+    if (soilCountInDraft > 1 || (soilCountInDraft > 0 && soilExistsElsewhere)) {
+      setFormError('Un seul capteur de sol réel est autorisé par utilisateur (déjà affecté à une autre zone).');
+      return;
+    }
+    if (pumpCountInDraft > 1 || (pumpCountInDraft > 0 && pumpExistsElsewhere)) {
+      setFormError('Une seule pompe réelle est autorisée par utilisateur (déjà affectée à une autre zone).');
+      return;
+    }
+
     setFormError(null);
-    setZones((prev) => {
-      const exists = prev.some((z) => z.id === editingDraft.id);
-      if (exists) {
-        return prev.map((z) => (z.id === editingDraft.id ? editingDraft : z));
+    const previousZone = zones.find((z) => z.id === editingDraft.id);
+    const savedDraft = editingDraft;
+
+    try {
+      await api.post('/zones/upsert', {
+        farmerId: savedDraft.farmerId,
+        name: savedDraft.name,
+        crop: savedDraft.crop,
+        areaHectares: Number(((savedDraft.w * savedDraft.h) / 10000).toFixed(2)),
+        valeurMin: 30,
+        coordonnees: JSON.stringify({
+          center: savedDraft.center,
+          w: savedDraft.w,
+          h: savedDraft.h,
+          rot: savedDraft.rot,
+        }),
+        previousName: previousZone?.name || null,
+        sensors: (savedDraft.sensors || []).map((s) => ({
+          sensorId: s.sensorId || s.id,
+          name: s.name,
+          type: s.type,
+          dx: s.dx,
+          dy: s.dy,
+          status: s.status || 'connected',
+        })),
+      });
+    } catch (err: any) {
+      const msg = err?.response?.data?.message;
+      if (msg) {
+        setFormError(msg);
+        return;
       }
-      return [editingDraft, ...prev];
+    }
+
+    setZones((prev) => {
+      const exists = prev.some((z) => z.id === savedDraft.id);
+      if (exists) {
+        return prev.map((z) => (z.id === savedDraft.id ? savedDraft : z));
+      }
+      return [savedDraft, ...prev];
     });
 
-    setActiveZoneId(editingDraft.id);
+    setActiveZoneId(savedDraft.id);
     setEditingDraft(null);
   };
 
@@ -1211,6 +1356,12 @@ export const CartographyPage: React.FC = () => {
   const confirmDeleteZone = () => {
     if (!isAdmin || !zoneToDelete) return;
     const id = zoneToDelete.id;
+    api.post('/zones/delete-by-name', {
+      farmerId: zoneToDelete.farmerId,
+      name: zoneToDelete.name,
+    }).catch(() => {
+      // Ignore si hors ligne
+    });
     setZones((prev) => prev.filter((z) => z.id !== id));
     if (activeZoneId === id) setActiveZoneId(null);
     if (editingDraft?.id === id) setEditingDraft(null);
@@ -1220,12 +1371,31 @@ export const CartographyPage: React.FC = () => {
   // Ajouter un capteur dans le brouillon (uniquement Administrateur)
   const handleAddSensorToDraft = () => {
     if (!isAdmin || !editingDraft) return;
+    const otherFarmerZones = zones.filter(
+      (z) => z.farmerId === editingDraft.farmerId && z.id !== editingDraft.id
+    );
+    const soilTaken =
+      otherFarmerZones.some((z) => z.sensors.some((s) => isSoilSensorType(s.type))) ||
+      editingDraft.sensors.some((s) => isSoilSensorType(s.type));
+    const pumpTaken =
+      otherFarmerZones.some((z) => z.sensors.some((s) => isPumpSensorType(s.type))) ||
+      editingDraft.sensors.some((s) => isPumpSensorType(s.type));
+
+    const availableTypes = SENSOR_TYPES.filter((t) => {
+      if (isSoilSensorType(t.label) && soilTaken) return false;
+      if (isPumpSensorType(t.label) && pumpTaken) return false;
+      return true;
+    });
+
     const num = editingDraft.sensors.length + 1;
-    const typeEntry = SENSOR_TYPES[(num - 1) % SENSOR_TYPES.length];
+    const pool = availableTypes.length > 0 ? availableTypes : SENSOR_TYPES;
+    const typeEntry = pool.find((t) => !editingDraft.sensors.some((s) => s.type === t.label))
+      || pool[(num - 1) % pool.length];
+
     const newSensor: SensorNode = {
       id: `s-${Date.now()}-${num}`,
       sensorId: `${typeEntry.code}-${num}`,
-      name: `Capteur ${num}`,
+      name: typeEntry.label,
       type: typeEntry.label,
       dx: Number(((num % 2 === 0 ? 1 : -1) * (editingDraft.w * 0.25)).toFixed(1)),
       dy: Number((((num % 3) - 1) * (editingDraft.h * 0.25)).toFixed(1)),
@@ -1239,6 +1409,11 @@ export const CartographyPage: React.FC = () => {
       ...editingDraft,
       sensors: [...editingDraft.sensors, newSensor],
     });
+    window.setTimeout(() => {
+      if (sensorsListRef.current) {
+        sensorsListRef.current.scrollTop = sensorsListRef.current.scrollHeight;
+      }
+    }, 20);
   };
 
   // Supprimer un capteur
@@ -1973,9 +2148,18 @@ export const CartographyPage: React.FC = () => {
                       </button>
                     </div>
 
-                    <div className="sensors-edit-list">
+                    <div className="sensors-edit-list" ref={sensorsListRef}>
                       {editingDraft.sensors.map((s, idx) => {
                         const sPos = sensorLL(editingDraft, s);
+                        const otherFarmerZones = zones.filter(
+                          (z) => z.farmerId === editingDraft.farmerId && z.id !== editingDraft.id
+                        );
+                        const soilTakenOther =
+                          otherFarmerZones.some((z) => z.sensors.some((x) => isSoilSensorType(x.type))) ||
+                          editingDraft.sensors.some((x) => x.id !== s.id && isSoilSensorType(x.type));
+                        const pumpTakenOther =
+                          otherFarmerZones.some((z) => z.sensors.some((x) => isPumpSensorType(x.type))) ||
+                          editingDraft.sensors.some((x) => x.id !== s.id && isPumpSensorType(x.type));
                         return (
                           <div key={s.id} className="sensor-edit-card">
                             <div className="sensor-edit-row">
@@ -2024,11 +2208,19 @@ export const CartographyPage: React.FC = () => {
                                   });
                                 }}
                               >
-                                {SENSOR_TYPES.map((t) => (
-                                  <option key={t.label} value={t.label}>
-                                    {t.label}
-                                  </option>
-                                ))}
+                                {!SENSOR_TYPES.some((t) => t.label === s.type) && (
+                                  <option value={s.type}>{s.type}</option>
+                                )}
+                                {SENSOR_TYPES.map((t) => {
+                                  const blocked =
+                                    (isSoilSensorType(t.label) && soilTakenOther) ||
+                                    (isPumpSensorType(t.label) && pumpTakenOther);
+                                  return (
+                                    <option key={t.label} value={t.label} disabled={blocked}>
+                                      {t.label}{blocked ? ' (déjà dans une autre zone)' : ''}
+                                    </option>
+                                  );
+                                })}
                               </select>
 
                               <button

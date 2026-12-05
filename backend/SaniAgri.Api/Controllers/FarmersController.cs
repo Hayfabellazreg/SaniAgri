@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using SaniAgri.Api.Data;
 using SaniAgri.Api.DTOs;
 using SaniAgri.Api.Models;
+using SaniAgri.Api.Services;
 
 namespace SaniAgri.Api.Controllers;
 
@@ -14,11 +15,16 @@ namespace SaniAgri.Api.Controllers;
 public class FarmersController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly ISensorProvisioningService _provisioning;
     private readonly ILogger<FarmersController> _logger;
 
-    public FarmersController(AppDbContext db, ILogger<FarmersController> logger)
+    public FarmersController(
+        AppDbContext db,
+        ISensorProvisioningService provisioning,
+        ILogger<FarmersController> logger)
     {
         _db = db;
+        _provisioning = provisioning;
         _logger = logger;
     }
 
@@ -164,6 +170,7 @@ public class FarmersController : ControllerBase
         }
 
         await _db.SaveChangesAsync();
+        await _provisioning.EnsureFarmerProvisionedAsync(farmer.Id);
         _logger.LogInformation("Fermier créé par l'admin : {Email}", farmer.Email);
 
         // Recharger avec les fermes
@@ -227,6 +234,31 @@ public class FarmersController : ControllerBase
             farmer.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
             farmer.MustChangePassword = true;
             _logger.LogInformation("Mot de passe réinitialisé par l'admin pour le fermier {Email}", farmer.Email);
+        }
+
+        // Ajout d'une nouvelle ferme si renseignée lors de l'édition
+        if (!string.IsNullOrWhiteSpace(request.FarmName))
+        {
+            var trimmedName = request.FarmName.Trim();
+            var alreadyExists = farmer.Farms.Any(f => f.Name.Equals(trimmedName, StringComparison.OrdinalIgnoreCase));
+            if (!alreadyExists)
+            {
+                var adminIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                Guid? adminId = Guid.TryParse(adminIdStr, out var parsedAdminId) ? parsedAdminId : null;
+                var newFarm = new Farm
+                {
+                    Name = trimmedName,
+                    Location = request.FarmLocation?.Trim(),
+                    AreaHectares = request.FarmArea,
+                    FarmerId = farmer.Id,
+                    AdminId = adminId,
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                farmer.Farms.Add(newFarm);
+                _db.Farms.Add(newFarm);
+            }
         }
 
         await _db.SaveChangesAsync();

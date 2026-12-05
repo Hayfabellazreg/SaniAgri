@@ -11,6 +11,7 @@ import {
 import { Sidebar } from '../components/Sidebar';
 import { Toast, ToastProps } from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
+import api from '../services/api';
 import {
   createSensor,
   fetchSensorHistory,
@@ -61,7 +62,7 @@ export const SensorsPage: React.FC = () => {
   const [newSensorForm, setNewSensorForm] = useState<CreateSensorInput>({
     sensorId: '',
     name: '',
-    type: 'soil_moisture',
+    type: 'temperature',
     zoneId: '',
     positionX: 140,
     positionY: 100,
@@ -76,7 +77,55 @@ export const SensorsPage: React.FC = () => {
     else setIsRefreshing(true);
 
     try {
-      const data = await fetchSensorsDashboard();
+      let data = await fetchSensorsDashboard();
+      if (data.sensors.length === 0 && user?.role === 'Admin' && !silent) {
+        try {
+          const rawZones = localStorage.getItem('saniagri-zones-mahdia-v3');
+          if (rawZones) {
+            const cartoZones = JSON.parse(rawZones) as Array<{
+              farmerId?: string;
+              farmerName?: string;
+              name: string;
+              crop?: string;
+              w?: number;
+              h?: number;
+              sensors?: Array<{ id?: string; sensorId?: string; name: string; type: string; dx: number; dy: number; status?: string }>;
+            }>;
+            const farmersRes = await api.get<Array<{ id: string; firstName: string; lastName: string }>>('/farmers');
+            const calls: Promise<unknown>[] = [];
+            (farmersRes.data || []).forEach((f) => {
+              const fullName = `${f.firstName} ${f.lastName}`.trim().toLowerCase();
+              cartoZones
+                .filter((z) => z.farmerId === f.id || (z.farmerName && z.farmerName.trim().toLowerCase() === fullName))
+                .forEach((z) => {
+                  calls.push(
+                    api.post('/zones/upsert', {
+                      farmerId: f.id,
+                      name: z.name,
+                      crop: z.crop || 'Culture mixte',
+                      areaHectares: z.w && z.h ? Number(((z.w * z.h) / 10000).toFixed(2)) : 2.0,
+                      valeurMin: 30,
+                      sensors: (z.sensors || []).map((s) => ({
+                        sensorId: s.sensorId || s.id || 'SNS',
+                        name: s.name,
+                        type: s.type,
+                        dx: s.dx,
+                        dy: s.dy,
+                        status: s.status || 'connected',
+                      })),
+                    }).catch(() => undefined)
+                  );
+                });
+            });
+            if (calls.length > 0) {
+              await Promise.all(calls);
+              data = await fetchSensorsDashboard();
+            }
+          }
+        } catch {
+          // Ignore sync fallback errors
+        }
+      }
       setDashboard(data);
       setSelectedSensorId((prev) => {
         if (prev && data.sensors.some((s) => s.sensorId === prev)) return prev;
@@ -254,7 +303,7 @@ export const SensorsPage: React.FC = () => {
       setNewSensorForm({
         sensorId: '',
         name: '',
-        type: 'soil_moisture',
+        type: 'temperature',
         zoneId: allZones[0]?.id || allZones[0]?.zoneId || '',
         positionX: 140,
         positionY: 100,
@@ -264,8 +313,9 @@ export const SensorsPage: React.FC = () => {
       await loadData(true);
       setSelectedSensorId(created.sensorId);
       showToast(`Capteur "${created.name}" ajouté avec succès.`, 'success');
-    } catch {
-      showToast('Impossible d’enregistrer le capteur.', 'error');
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message;
+      showToast(msg || 'Impossible d’enregistrer le capteur.', 'error');
     } finally {
       setIsSavingSensor(false);
     }
@@ -799,11 +849,31 @@ export const SensorsPage: React.FC = () => {
                       setNewSensorForm((p) => ({ ...p, type: e.target.value as SensorTypeCode }))
                     }
                   >
-                    {SENSOR_TYPE_OPTIONS.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label} ({t.defaultUnit})
-                      </option>
-                    ))}
+                    {SENSOR_TYPE_OPTIONS.map((t) => {
+                      const soilTakenOther =
+                        t.value === 'soil_moisture' &&
+                        allSensors.some(
+                          (s) =>
+                            s.type === 'soil_moisture' &&
+                            s.zoneGuid !== newSensorForm.zoneId &&
+                            s.zoneId !== newSensorForm.zoneId
+                        );
+                      const pumpTakenOther =
+                        t.value === 'other' &&
+                        allSensors.some(
+                          (s) =>
+                            s.type === 'other' &&
+                            s.name.toLowerCase().includes('pompe') &&
+                            s.zoneGuid !== newSensorForm.zoneId &&
+                            s.zoneId !== newSensorForm.zoneId
+                        );
+                      const disabled = soilTakenOther || pumpTakenOther;
+                      return (
+                        <option key={t.value} value={t.value} disabled={disabled}>
+                          {t.label} ({t.defaultUnit}){disabled ? ' — déjà dans une autre zone' : ''}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
                 <div className="form-group">

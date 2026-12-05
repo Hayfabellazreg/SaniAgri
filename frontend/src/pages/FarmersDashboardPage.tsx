@@ -83,7 +83,18 @@ export const FarmersDashboardPage: React.FC = () => {
     try {
       setIsLoading(true);
       const response = await api.get<Farmer[]>('/farmers');
-      setFarmers(response.data);
+      // Dédupliquer les fermes éventuelles par nom afin de garder un affichage propre
+      const cleaned = response.data.map((farmer) => {
+        const uniqueFarms = Array.from(
+          new Map((farmer.farms || []).map((f) => [f.id || f.name.toLowerCase(), f])).values()
+        );
+        return {
+          ...farmer,
+          farms: uniqueFarms,
+          farmsCount: uniqueFarms.length,
+        };
+      });
+      setFarmers(cleaned);
     } catch {
       // Fallback local avec persistance dans localStorage
       const saved = localStorage.getItem('saniagri_mock_farmers');

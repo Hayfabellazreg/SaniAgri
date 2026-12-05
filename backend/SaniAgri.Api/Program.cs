@@ -24,8 +24,12 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 
 // ── Application Services ──────────────────────────────────────
+builder.Services.AddHttpClient();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<ISensorProvisioningService, SensorProvisioningService>();
+builder.Services.AddScoped<IFirebaseSyncService, FirebaseSyncService>();
+builder.Services.AddHostedService<FirebasePollingBackgroundService>();
 
 // ── Authentication (JWT + HttpOnly Cookie) ────────────────────
 var jwtSecret = builder.Configuration["JWT:Secret"]
@@ -410,6 +414,10 @@ app.MapHealthChecks("/health");
                 db.SaveChanges();
                 logger.LogInformation("🎉 [SaniAgri Seeding] 4 zones et 12 capteurs IoT créés dans PostgreSQL.");
             }
+
+            // Standardisation des capteurs & pompes pour tous les fermiers et leurs zones
+            var provisioning = scope.ServiceProvider.GetRequiredService<ISensorProvisioningService>();
+            provisioning.EnsureAllFarmersProvisionedAsync().GetAwaiter().GetResult();
 
             break;
         }

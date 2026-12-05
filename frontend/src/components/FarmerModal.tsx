@@ -94,6 +94,9 @@ export const FarmerModal: React.FC<FarmerModalProps> = ({
           phoneNumber: phoneNumber.trim() || undefined,
           isActive,
           newPassword: password.trim() ? password.trim() : undefined,
+          farmName: farmName.trim() || undefined,
+          farmLocation: farmLocation.trim() || undefined,
+          farmArea: farmArea && !isNaN(parseFloat(farmArea)) ? parseFloat(farmArea) : undefined,
         };
         const success = await onSubmit(updateData);
         if (success) onClose();
@@ -231,48 +234,55 @@ export const FarmerModal: React.FC<FarmerModalProps> = ({
               </div>
             )}
 
-            {/* Section Création d'une ferme initiale */}
-            {!isEditing && (
-              <div className="sub-section">
-                <div className="sub-section-title">
-                  <span>Ferme initiale (Optionnel)</span>
+            {/* Section Exploitation / Ferme (Création ou Ajout lors de la modification) */}
+            <div className="sub-section">
+              <div className="sub-section-title">
+                <span>{isEditing ? 'Ajouter une exploitation (Optionnel)' : 'Ferme initiale (Optionnel)'}</span>
+              </div>
+              {isEditing && farmerToEdit && farmerToEdit.farms.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.75rem' }}>
+                  {farmerToEdit.farms.map((farm) => (
+                    <span key={farm.id} className="farm-tag">
+                      {farm.name} {farm.areaHectares ? `(${farm.areaHectares} ha)` : ''}
+                    </span>
+                  ))}
                 </div>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label className="form-label">Nom de la ferme</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="Ex: Domaine Al-Baraka"
-                      value={farmName}
-                      onChange={(e) => setFarmName(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Localisation</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="Ex: Béja, Tunisie"
-                      value={farmLocation}
-                      onChange={(e) => setFarmLocation(e.target.value)}
-                    />
-                  </div>
+              )}
+              <div className="form-row">
+                <div className="form-group">
+                  <label className="form-label">Nom de l&apos;exploitation</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Ex: Domaine Al-Baraka"
+                    value={farmName}
+                    onChange={(e) => setFarmName(e.target.value)}
+                  />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Superficie (hectares)</label>
+                  <label className="form-label">Localisation</label>
                   <input
-                    type="number"
-                    step="0.1"
-                    min="0"
+                    type="text"
                     className="form-input"
-                    placeholder="Ex: 12.5"
-                    value={farmArea}
-                    onChange={(e) => setFarmArea(e.target.value)}
+                    placeholder="Ex: Béja, Tunisie"
+                    value={farmLocation}
+                    onChange={(e) => setFarmLocation(e.target.value)}
                   />
                 </div>
               </div>
-            )}
+              <div className="form-group">
+                <label className="form-label">Superficie (hectares)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  className="form-input"
+                  placeholder="Ex: 12.5"
+                  value={farmArea}
+                  onChange={(e) => setFarmArea(e.target.value)}
+                />
+              </div>
+            </div>
           </div>
 
           <div className="modal-footer">
