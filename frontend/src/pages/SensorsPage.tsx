@@ -719,7 +719,7 @@ export const SensorsPage: React.FC = () => {
                       unit={selectedSensor?.lastMeasurement.unit ? ` ${selectedSensor.lastMeasurement.unit}` : ''}
                     />
                     <Tooltip
-                      formatter={(val: number | undefined) =>
+                      formatter={(val) =>
                         val !== undefined
                           ? `${val} ${selectedSensor?.lastMeasurement.unit || ''}`.trim()
                           : selectedSensor?.name || 'Mesure'
