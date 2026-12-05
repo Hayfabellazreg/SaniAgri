@@ -1043,7 +1043,9 @@ export const FarmerPortalPage: React.FC = () => {
                     <XAxis dataKey="day" stroke="#94a3b8" fontSize={12} tickLine={false} />
                     <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} unit=" L" />
                     <Tooltip
-                      formatter={(value: number) => `${value.toFixed(2)} L`}
+                      formatter={(value: number | undefined) =>
+                        value !== undefined ? `${value.toFixed(2)} L` : '0 L'
+                      }
                       labelFormatter={(_label, payload) =>
                         payload?.[0]?.payload?.fullDate
                           ? `Date : ${payload[0].payload.fullDate}`
