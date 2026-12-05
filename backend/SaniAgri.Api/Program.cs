@@ -16,9 +16,12 @@ var builder = WebApplication.CreateBuilder(args);
 // ── QuestPDF Community License ────────────────────────────────
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 
+var rawConnectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+var connectionString = NormalizePostgresConnectionString(rawConnectionString);
+
 // ── Database ─────────────────────────────────────────────────
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseNpgsql(connectionString));
 
 // ── Application Services ──────────────────────────────────────
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
@@ -102,6 +105,9 @@ builder.Services.AddRateLimiter(options =>
 // ── CORS (Avec support des Credentials / Cookies) ──────────────
 var allowedOrigins = builder.Configuration["CORS:AllowedOrigins"]
     ?.Split(',', StringSplitOptions.RemoveEmptyEntries)
+    .Select(o => o.Trim().TrimEnd('/'))
+    .Where(o => !string.IsNullOrEmpty(o))
+    .ToArray()
     ?? ["http://localhost:5173"];
 
 builder.Services.AddCors(options =>
@@ -155,7 +161,7 @@ builder.Services.AddSwaggerGen(c =>
 // ── Health Checks ─────────────────────────────────────────────
 builder.Services.AddHealthChecks()
     .AddNpgSql(
-        builder.Configuration.GetConnectionString("DefaultConnection")!,
+        connectionString!,
         name: "postgresql",
         tags: ["database"]);
 
@@ -196,7 +202,6 @@ app.MapGet("/", () => Results.Redirect("/swagger"));
 app.MapHealthChecks("/health");
 
 // ── Migration & Initial Admin Seeding on Startup ─────────────
-if (app.Environment.IsDevelopment())
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -211,11 +216,11 @@ if (app.Environment.IsDevelopment())
             db.Database.Migrate();
             logger.LogInformation("Migrations appliquées avec succès.");
 
-            // Identifiants configurés dans l'environnement (.env)
-            var defaultAdminEmail = builder.Configuration["Admin:DefaultEmail"] ?? "hayfabellazreg555@gmail.com";
+            // Identifiants configurés dans l'environnement (.env / variables d'environnement)
+            var defaultAdminEmail = (builder.Configuration["Admin:DefaultEmail"] ?? "hayfabellazreg555@gmail.com").Trim().ToLower();
             var defaultAdminPassword = builder.Configuration["Admin:DefaultPassword"] ?? "AdminPassword123!";
 
-            // Seeding ou mise à jour du compte administrateur
+            // Seeding automatique du compte administrateur initial (Dev & Production)
             var existingAdmin = db.Admins.FirstOrDefault();
             if (existingAdmin == null)
             {
@@ -223,7 +228,7 @@ if (app.Environment.IsDevelopment())
                 {
                     FirstName = "Hayfa",
                     LastName = "Bellazreg",
-                    Email = defaultAdminEmail.Trim().ToLower(),
+                    Email = defaultAdminEmail,
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword(defaultAdminPassword),
                     Department = "Direction & Administration",
                     IsActive = true,
@@ -239,9 +244,9 @@ if (app.Environment.IsDevelopment())
                     ====================================================================
                     """, initialAdmin.Email);
             }
-            else if (existingAdmin.Email != defaultAdminEmail)
+            else if (app.Environment.IsDevelopment() && existingAdmin.Email != defaultAdminEmail)
             {
-                existingAdmin.Email = defaultAdminEmail.Trim().ToLower();
+                existingAdmin.Email = defaultAdminEmail;
                 existingAdmin.UpdatedAt = DateTime.UtcNow;
                 db.SaveChanges();
                 logger.LogInformation("Compte administrateur synchronisé vers : {Email}", existingAdmin.Email);
@@ -253,8 +258,8 @@ if (app.Environment.IsDevelopment())
                 db.SaveChanges();
             }
 
-            // Seeding initial des fermiers et de leurs exploitations
-            if (!db.Farmers.Any())
+            // Seeding initial des fermiers et de leurs exploitations (Dev uniquement)
+            if (app.Environment.IsDevelopment() && !db.Farmers.Any())
             {
                 var admin = db.Admins.FirstOrDefault();
                 var f1 = new Farmer
@@ -350,8 +355,8 @@ if (app.Environment.IsDevelopment())
                 logger.LogInformation("🎉 [SaniAgri Seeding] 4 fermiers et 5 exploitations créés dans PostgreSQL.");
             }
 
-            // Seeding initial des zones agricoles, capteurs et mesures
-            if (!db.Zones.Any() && db.Farms.Any())
+            // Seeding initial des zones agricoles, capteurs et mesures (Dev uniquement)
+            if (app.Environment.IsDevelopment() && !db.Zones.Any() && db.Farms.Any())
             {
                 var firstFarm = db.Farms.OrderBy(f => f.CreatedAt).First();
                 var secondFarm = db.Farms.OrderBy(f => f.CreatedAt).Skip(1).FirstOrDefault() ?? firstFarm;
@@ -417,3 +422,22 @@ if (app.Environment.IsDevelopment())
 }
 
 app.Run();
+
+static string? NormalizePostgresConnectionString(string? raw)
+{
+    if (string.IsNullOrWhiteSpace(raw) ||
+        (!raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) &&
+         !raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase)))
+    {
+        return raw;
+    }
+
+    var uri = new Uri(raw);
+    var userInfo = uri.UserInfo.Split(':', 2);
+    var username = Uri.UnescapeDataString(userInfo[0]);
+    var password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty;
+    var database = uri.AbsolutePath.TrimStart('/');
+    var port = uri.Port > 0 ? uri.Port : 5432;
+
+    return $"Host={uri.Host};Port={port};Database={database};Username={username};Password={password};SSL Mode=Require;Trust Server Certificate=true";
+}

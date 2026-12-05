@@ -69,23 +69,23 @@ public class AuthController : ControllerBase
         return Ok(new LoginResponse("Connexion réussie.", userDto));
     }
 
+    private CookieOptions BuildAuthCookieOptions(DateTimeOffset? expires = null) => new()
+    {
+        HttpOnly = true,                  // Interdit l'accès par script JS (protection XSS)
+        Secure = !_env.IsDevelopment(),   // true en HTTPS/production, false en développement local HTTP
+        // SameSite=None en prod pour permettre les requêtes cross-origin Vercel -> Render avec credentials
+        SameSite = _env.IsDevelopment() ? SameSiteMode.Lax : SameSiteMode.None,
+        Expires = expires,
+        Path = "/"
+    };
+
     /// <summary>
     /// Génère le token JWT et l'injecte dans un Cookie HttpOnly ultra-sécurisé
     /// </summary>
     private void IssueAuthCookie(User user)
     {
         var token = _jwtTokenService.GenerateToken(user);
-
-        var cookieOptions = new CookieOptions
-        {
-            HttpOnly = true,                  // Interdit l'accès par script JS (protection XSS)
-            Secure = !_env.IsDevelopment(),   // true en HTTPS/production, false en développement local HTTP
-            SameSite = SameSiteMode.Lax,      // Protection contre les attaques CSRF
-            Expires = DateTimeOffset.UtcNow.AddHours(24),
-            Path = "/"
-        };
-
-        Response.Cookies.Append("saniagri_token", token, cookieOptions);
+        Response.Cookies.Append("saniagri_token", token, BuildAuthCookieOptions(DateTimeOffset.UtcNow.AddHours(24)));
     }
 
     private static UserDto ToUserDto(User user) => new(
@@ -105,13 +105,7 @@ public class AuthController : ControllerBase
     [HttpPost("logout")]
     public IActionResult Logout()
     {
-        Response.Cookies.Delete("saniagri_token", new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = !_env.IsDevelopment(),
-            SameSite = SameSiteMode.Lax,
-            Path = "/"
-        });
+        Response.Cookies.Delete("saniagri_token", BuildAuthCookieOptions());
 
         return Ok(new MessageResponse("Déconnexion réussie."));
     }
@@ -196,13 +190,7 @@ public class AuthController : ControllerBase
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
         if (user == null)
         {
-            Response.Cookies.Delete("saniagri_token", new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = !_env.IsDevelopment(),
-                SameSite = SameSiteMode.Lax,
-                Path = "/"
-            });
+            Response.Cookies.Delete("saniagri_token", BuildAuthCookieOptions());
             return Unauthorized(new MessageResponse("Session expirée ou utilisateur introuvable."));
         }
 

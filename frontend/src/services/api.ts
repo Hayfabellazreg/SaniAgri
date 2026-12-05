@@ -1,8 +1,16 @@
 import axios from 'axios';
 
+const rawBackendUrl = (import.meta.env.VITE_API_URL || '')
+  .trim()
+  .replace(/\/+$/, '')
+  .replace(/\/api$/, '');
+
+export const API_BASE_URL = rawBackendUrl ? `${rawBackendUrl}/api` : '/api';
+export const SUPPORT_HUB_URL = rawBackendUrl ? `${rawBackendUrl}/hubs/support` : '/hubs/support';
+
 // Instance Axios configurée pour l'API SaniAgri
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: API_BASE_URL,
   withCredentials: true, // Crucial pour envoyer automatiquement les cookies HttpOnly (saniagri_token)
   headers: {
     'Content-Type': 'application/json',

@@ -5,7 +5,7 @@ import {
   HubConnectionState,
   LogLevel,
 } from '@microsoft/signalr';
-import api from '../services/api';
+import api, { SUPPORT_HUB_URL } from '../services/api';
 import { useAuth } from './AuthContext';
 import { SupportMessage } from '../types/support';
 
@@ -49,7 +49,7 @@ export const SupportProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!canConnect) return;
 
     const connection = new HubConnectionBuilder()
-      .withUrl('/hubs/support', { withCredentials: true })
+      .withUrl(SUPPORT_HUB_URL, { withCredentials: true })
       .withAutomaticReconnect()
       .configureLogging(LogLevel.Warning)
       .build();
