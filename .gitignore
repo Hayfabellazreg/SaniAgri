@@ -9,6 +9,7 @@
 *firebase-adminsdk*.json
 firebase-service-account.json
 serviceAccountKey.json
+render.yaml
 
 # --- Node / Frontend ---
 node_modules/
