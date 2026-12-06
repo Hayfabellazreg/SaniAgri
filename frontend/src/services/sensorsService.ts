@@ -3,9 +3,11 @@ import {
   fetchFirebaseSensors,
   FirebaseSensorPayload,
   getStoredFirebaseConfig,
+  RawFirebasePingData,
 } from './firebaseSensors';
 import {
   CreateSensorInput,
+  FirebasePingStatus,
   SensorItem,
   SensorMeasurePoint,
   SensorOverview,
@@ -92,62 +94,118 @@ export const formatLastSeenShort = (isoOrStr: string | null): string => {
 
 const applyFirebasePayloadToSensors = (
   sensors: SensorItem[],
-  fbData: FirebaseSensorPayload | null
+  fbData: FirebaseSensorPayload | null,
+  pingData?: RawFirebasePingData | null
 ): SensorItem[] => {
-  if (!fbData) return sensors;
-  const fbLastSeen = fbData.date ? fbData.date.replace(' ', 'T') : new Date().toISOString();
+  if (!fbData && !pingData?.available) return sensors;
+  const fbLastSeen = pingData?.lastPingUtc || (fbData?.date ? fbData.date.replace(' ', 'T') : new Date().toISOString());
+
+  const pingOffline = Boolean(pingData?.available && (!pingData.raspberryOnline || pingData.pingStale));
+
+  const isTypeConnected = (type: SensorTypeCode, fallback: boolean): boolean => {
+    if (pingData?.available) {
+      if (pingOffline) return false;
+      if (type === 'temperature' || type === 'air_humidity') {
+        const dhtOk = pingData.capteurs.dht11 ? pingData.capteurs.dht11.connecte : true;
+        return dhtOk && (fbData ? fbData.dht11_valide : true);
+      }
+      if (type === 'flow') {
+        return pingData.capteurs.debitmetre ? pingData.capteurs.debitmetre.connecte : true;
+      }
+      if (type === 'flame') {
+        return pingData.capteurs.flamme ? pingData.capteurs.flamme.connecte : true;
+      }
+      if (type === 'soil_moisture') {
+        return pingData.capteurs.humidite_sol ? pingData.capteurs.humidite_sol.connecte : true;
+      }
+      if (type === 'rain') {
+        return true;
+      }
+    }
+    return fallback;
+  };
 
   return sensors.map((s) => {
-    if (s.type === 'temperature' && fbData.temperature != null) {
+    if (s.type === 'temperature') {
+      const conn = isTypeConnected('temperature', fbData ? fbData.dht11_valide : s.connection.status === 'connected');
       return {
         ...s,
-        connection: { status: fbData.dht11_valide ? 'connected' : 'disconnected', lastSeen: fbLastSeen },
-        lastMeasurement: { value: Number(fbData.temperature.toFixed(1)), unit: '°C' },
+        connection: { status: conn ? 'connected' : 'disconnected', lastSeen: conn ? (pingData?.capteurs.dht11?.derniere_mesure || fbLastSeen) : s.connection.lastSeen },
+        lastMeasurement: { value: conn && fbData?.temperature != null ? Number(fbData.temperature.toFixed(1)) : s.lastMeasurement.value, unit: '°C' },
         source: 'firebase',
       };
     }
-    if (s.type === 'air_humidity' && fbData.humidite_air != null) {
+    if (s.type === 'air_humidity') {
+      const conn = isTypeConnected('air_humidity', fbData ? fbData.dht11_valide : s.connection.status === 'connected');
       return {
         ...s,
-        connection: { status: fbData.dht11_valide ? 'connected' : 'disconnected', lastSeen: fbLastSeen },
-        lastMeasurement: { value: Number(fbData.humidite_air.toFixed(0)), unit: '%' },
+        connection: { status: conn ? 'connected' : 'disconnected', lastSeen: conn ? (pingData?.capteurs.dht11?.derniere_mesure || fbLastSeen) : s.connection.lastSeen },
+        lastMeasurement: { value: conn && fbData?.humidite_air != null ? Number(fbData.humidite_air.toFixed(0)) : s.lastMeasurement.value, unit: '%' },
         source: 'firebase',
       };
     }
     if (s.type === 'rain') {
+      const conn = isTypeConnected('rain', true);
       return {
         ...s,
-        connection: { status: 'connected', lastSeen: fbLastSeen },
-        lastMeasurement: { value: fbData.pluie ? 4.2 : 0, unit: 'mm' },
+        connection: { status: conn ? 'connected' : 'disconnected', lastSeen: conn ? fbLastSeen : s.connection.lastSeen },
+        lastMeasurement: { value: conn && fbData ? (fbData.pluie ? 4.2 : 0) : s.lastMeasurement.value, unit: 'mm' },
         source: 'firebase',
       };
     }
     if (s.type === 'flame') {
+      const conn = isTypeConnected('flame', true);
       return {
         ...s,
-        connection: { status: 'connected', lastSeen: fbLastSeen },
-        lastMeasurement: { value: fbData.flamme ? 1 : 0, unit: 'état' },
+        connection: { status: conn ? 'connected' : 'disconnected', lastSeen: conn ? fbLastSeen : s.connection.lastSeen },
+        lastMeasurement: { value: conn && fbData ? (fbData.flamme ? 1 : 0) : s.lastMeasurement.value, unit: 'état' },
         source: 'firebase',
       };
     }
     if (s.type === 'flow') {
+      const conn = isTypeConnected('flow', true);
       return {
         ...s,
-        connection: { status: 'connected', lastSeen: fbLastSeen },
-        lastMeasurement: { value: Number(fbData.debit_eau.toFixed(2)), unit: 'L/min' },
+        connection: { status: conn ? 'connected' : 'disconnected', lastSeen: conn ? fbLastSeen : s.connection.lastSeen },
+        lastMeasurement: { value: conn && fbData ? Number(fbData.debit_eau.toFixed(2)) : s.lastMeasurement.value, unit: 'L/min' },
         source: 'firebase',
       };
     }
-    if (s.type === 'soil_moisture' && fbData.humidite_sol != null) {
+    if (s.type === 'soil_moisture') {
+      const conn = isTypeConnected('soil_moisture', fbData ? fbData.humidite_sol != null : s.connection.status === 'connected');
       return {
         ...s,
-        connection: { status: 'connected', lastSeen: fbLastSeen },
-        lastMeasurement: { value: Number(fbData.humidite_sol.toFixed(1)), unit: '%' },
+        connection: { status: conn ? 'connected' : 'disconnected', lastSeen: conn ? fbLastSeen : s.connection.lastSeen },
+        lastMeasurement: { value: conn && fbData?.humidite_sol != null ? Number(fbData.humidite_sol.toFixed(1)) : s.lastMeasurement.value, unit: '%' },
         source: 'firebase',
       };
     }
     return s;
   });
+};
+
+export const fetchPingStatus = async (): Promise<FirebasePingStatus> => {
+  try {
+    const res = await api.get<FirebasePingStatus>('/sensors/ping-status');
+    return res.data;
+  } catch {
+    return {
+      available: false,
+      raspberryStatus: 'inconnu',
+      raspberryOnline: false,
+      pingStale: true,
+      lastPingUtc: null,
+      lastPingDate: null,
+      timestampMs: null,
+      pingSensors: [],
+      errorMessage: 'Ping backend indisponible.',
+    };
+  }
+};
+
+export const forcePingSync = async (): Promise<FirebasePingStatus> => {
+  const res = await api.post<FirebasePingStatus>('/sensors/ping-sync');
+  return res.data;
 };
 
 export const computeOverviewAndZones = (sensors: SensorItem[]): {
@@ -190,14 +248,40 @@ export const computeOverviewAndZones = (sensors: SensorItem[]): {
 };
 
 export const fetchSensorsDashboard = async (): Promise<SensorsDashboardData> => {
-  // 1. Lire le nœud Firebase Realtime Database en parallèle (pour enrichir les mesures temps réel)
+  // 1. Lire le nœud Firebase /saniagri/capteurs et le ping backend en parallèle
   let fbPayload: FirebaseSensorPayload | null = null;
+  let pingPayload: RawFirebasePingData | null = null;
   const fbPromise = (async () => {
     try {
       const fbCfg = getStoredFirebaseConfig();
-      const fbRes = await fetchFirebaseSensors(fbCfg);
+      const [fbRes, backendPing] = await Promise.all([
+        fetchFirebaseSensors(fbCfg),
+        api.get<FirebasePingStatus>('/sensors/ping-status').then((r) => r.data).catch(() => null),
+      ]);
       if (fbRes.status === 'live' && fbRes.data) {
         fbPayload = fbRes.data;
+      }
+      if (backendPing && backendPing.available) {
+        const findSensor = (k: string) => backendPing.pingSensors.find((x) => x.key === k);
+        const dht = findSensor('dht11');
+        const deb = findSensor('debitmetre');
+        const flm = findSensor('flamme');
+        const sol = findSensor('humidite_sol');
+        pingPayload = {
+          available: true,
+          raspberryStatus: backendPing.raspberryStatus,
+          raspberryOnline: backendPing.raspberryOnline,
+          pingStale: backendPing.pingStale,
+          lastPingUtc: backendPing.lastPingUtc,
+          lastPingDate: backendPing.lastPingDate,
+          timestampMs: backendPing.timestampMs,
+          capteurs: {
+            dht11: dht ? { connecte: dht.connected, statut: dht.statusText } : undefined,
+            debitmetre: deb ? { connecte: deb.connected, statut: deb.statusText } : undefined,
+            flamme: flm ? { connecte: flm.connected, statut: flm.statusText } : undefined,
+            humidite_sol: sol ? { connecte: sol.connected, statut: sol.statusText } : undefined,
+          },
+        };
       }
     } catch {
       // Fallback sans Firebase
@@ -227,7 +311,7 @@ export const fetchSensorsDashboard = async (): Promise<SensorsDashboardData> => 
       ...s,
       source: 'api' as const,
     }));
-    const enriched = applyFirebasePayloadToSensors(apiSensors, fbPayload);
+    const enriched = applyFirebasePayloadToSensors(apiSensors, fbPayload, pingPayload);
     const computed = computeOverviewAndZones(enriched);
 
     // Inclure aussi les zones PostgreSQL qui n'ont pas encore de capteurs

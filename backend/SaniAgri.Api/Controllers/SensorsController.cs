@@ -16,16 +16,40 @@ public class SensorsController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly ISensorProvisioningService _provisioning;
+    private readonly IFirebaseSyncService _firebaseSync;
     private readonly ILogger<SensorsController> _logger;
 
     public SensorsController(
         AppDbContext db,
         ISensorProvisioningService provisioning,
+        IFirebaseSyncService firebaseSync,
         ILogger<SensorsController> logger)
     {
         _db = db;
         _provisioning = provisioning;
+        _firebaseSync = firebaseSync;
         _logger = logger;
+    }
+
+    /// <summary>
+    /// Récupère l'état du ping horaire Firebase (/saniagri/ping).
+    /// </summary>
+    [HttpGet("ping-status")]
+    public async Task<ActionResult<FirebasePingStatusDto>> GetPingStatus(CancellationToken ct)
+    {
+        var status = await _firebaseSync.GetPingStatusAsync(ct);
+        return Ok(status);
+    }
+
+    /// <summary>
+    /// Force une synchronisation immédiate du ping horaire et des capteurs Firebase.
+    /// </summary>
+    [HttpPost("ping-sync")]
+    public async Task<ActionResult<FirebasePingStatusDto>> ForcePingSync(CancellationToken ct)
+    {
+        await _firebaseSync.SyncLatestSnapshotAsync(force: true, ct);
+        var status = await _firebaseSync.GetPingStatusAsync(ct);
+        return Ok(status);
     }
 
     /// <summary>
@@ -40,9 +64,12 @@ public class SensorsController : ControllerBase
         [FromQuery] string? measurementStatus = null,
         [FromQuery] string? search = null)
     {
+        await _firebaseSync.SyncLatestSnapshotAsync();
+
         var query = _db.Sensors
             .Include(s => s.Zone)
                 .ThenInclude(z => z.Farm)
+                    .ThenInclude(f => f.Farmer)
             .Include(s => s.Measures)
             .AsNoTracking()
             .AsQueryable();
@@ -408,12 +435,15 @@ public class SensorsController : ControllerBase
         var sensorKey = string.IsNullOrWhiteSpace(s.SensorKey) ? s.Reference : s.SensorKey;
         var name = string.IsNullOrWhiteSpace(s.Name) ? s.Reference : s.Name;
 
+        var farmer = s.Zone?.Farm?.Farmer;
+        var farmerName = farmer != null ? $"{farmer.FirstName} {farmer.LastName}".Trim() : null;
+
         return new SensorItemDto(
             Id: s.Id,
             SensorId: sensorKey,
             Name: name,
             Type: MapSensorType(s.Type),
-            ZoneId: $"zone_{s.Zone.Id.ToString("N")[..6]}",
+            ZoneId: $"zone_{s.Zone!.Id.ToString("N")[..6]}",
             ZoneGuid: s.ZoneId,
             ZoneName: s.Zone?.Name ?? "Zone inconnue",
             Crop: s.Zone?.Culture,
@@ -430,7 +460,10 @@ public class SensorsController : ControllerBase
             LastMeasurement: new SensorLastMeasurementDto(
                 Value: isConnected ? latestMeasure?.Valeur : null,
                 Unit: latestMeasure?.Unite ?? DefaultUnitForType(s.Type)
-            )
+            ),
+            FarmerId: farmer?.Id,
+            FarmerName: farmerName,
+            FarmerEmail: farmer?.Email
         );
     }
 

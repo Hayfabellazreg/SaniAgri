@@ -619,6 +619,7 @@ export const SensorsPage: React.FC = () => {
                         <tr>
                           <th>Nom</th>
                           <th>Identifiant</th>
+                          {user?.role === 'Admin' && <th>Propriétaire</th>}
                           <th>Type</th>
                           <th>Zone</th>
                           <th>Position (X, Y)</th>
@@ -642,6 +643,11 @@ export const SensorsPage: React.FC = () => {
                             >
                               <td><strong>{sensor.name}</strong></td>
                               <td><code className="sensor-id-chip">{sensor.sensorId}</code></td>
+                              {user?.role === 'Admin' && (
+                                <td>
+                                  <span style={{ fontWeight: 600 }}>{sensor.farmerName || '—'}</span>
+                                </td>
+                              )}
                               <td>{getSensorTypeLabel(sensor.type)}</td>
                               <td>{sensor.zoneName}</td>
                               <td>

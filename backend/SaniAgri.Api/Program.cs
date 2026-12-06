@@ -11,6 +11,8 @@ using SaniAgri.Api.Middlewares;
 using SaniAgri.Api.Models;
 using SaniAgri.Api.Services;
 
+LoadDotEnvIfPresent();
+
 var builder = WebApplication.CreateBuilder(args);
 
 // ── QuestPDF Community License ────────────────────────────────
@@ -448,4 +450,37 @@ static string? NormalizePostgresConnectionString(string? raw)
     var port = uri.Port > 0 ? uri.Port : 5432;
 
     return $"Host={uri.Host};Port={port};Database={database};Username={username};Password={password};SSL Mode=Require;Trust Server Certificate=true";
+}
+
+static void LoadDotEnvIfPresent()
+{
+    var dir = new DirectoryInfo(Directory.GetCurrentDirectory());
+    for (var i = 0; i < 4 && dir != null; i++, dir = dir.Parent)
+    {
+        var envPath = Path.Combine(dir.FullName, ".env");
+        if (!File.Exists(envPath)) continue;
+
+        foreach (var rawLine in File.ReadAllLines(envPath))
+        {
+            var line = rawLine.Trim();
+            if (string.IsNullOrEmpty(line) || line.StartsWith('#')) continue;
+            var sepIndex = line.IndexOf('=');
+            if (sepIndex <= 0) continue;
+
+            var key = line[..sepIndex].Trim();
+            var value = line[(sepIndex + 1)..].Trim();
+            if (value.Length >= 2 &&
+                ((value.StartsWith('"') && value.EndsWith('"')) ||
+                 (value.StartsWith('\'') && value.EndsWith('\''))))
+            {
+                value = value[1..^1];
+            }
+
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(key)))
+            {
+                Environment.SetEnvironmentVariable(key, value);
+            }
+        }
+        break;
+    }
 }

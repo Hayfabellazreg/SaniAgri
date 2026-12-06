@@ -3,6 +3,7 @@ import { AlertNotification } from '../components/NotificationButton';
 import { useAuth } from './AuthContext';
 import api from '../services/api';
 import { fetchFirebaseSensors, getStoredFirebaseConfig } from '../services/firebaseSensors';
+import { fetchPingStatus } from '../services/sensorsService';
 import { Alert } from '../types/iot';
 
 interface TriggerAlertInput {
@@ -177,7 +178,36 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
     const checkLiveFirebaseAnomalies = async () => {
       try {
-        const fbRes = await fetchFirebaseSensors(getStoredFirebaseConfig());
+        const cfg = getStoredFirebaseConfig();
+        const [fbRes, pingRes] = await Promise.all([
+          fetchFirebaseSensors(cfg),
+          fetchPingStatus().catch(() => null),
+        ]);
+
+        if (pingRes && pingRes.available) {
+          if (pingRes.pingStale || !pingRes.raspberryOnline) {
+            await triggerAlert({
+              type: 'capteur_hors_ligne',
+              message: pingRes.pingStale
+                ? `Passerelle IoT hors ligne : aucun ping horaire reçu depuis ${pingRes.lastPingDate || 'plus de 75 min'}.`
+                : `Passerelle Raspberry Pi hors ligne (statut : ${pingRes.raspberryStatus}).`,
+              hasDefect: true,
+              requestedLevel: 'critical',
+            });
+          } else {
+            for (const ps of pingRes.pingSensors) {
+              if (!ps.connected) {
+                await triggerAlert({
+                  type: 'capteur_hors_ligne',
+                  message: `Capteur déconnecté (${ps.label}) — statut ping : ${ps.statusText || 'hors ligne'}.`,
+                  hasDefect: true,
+                  requestedLevel: 'critical',
+                });
+              }
+            }
+          }
+        }
+
         if (fbRes.status !== 'live' || !fbRes.data) return;
         const d = fbRes.data;
 

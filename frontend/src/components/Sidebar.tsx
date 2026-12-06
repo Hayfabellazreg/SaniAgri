@@ -61,7 +61,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'dashboard', onNa
     } else if (item.id === 'arrosage') {
       navigate('/farmer/arrosage');
     } else if (item.id === 'ai') {
-      navigate(isAdmin ? '/diagnostic' : '/farmer/diagnostic');
+      navigate('/farmer/diagnostic');
+    } else if (item.id === 'diagnostics-history') {
+      navigate('/farmer/diagnostics');
     } else if (item.id === 'alerts') {
       navigate(isAdmin ? '/alerts' : '/farmer/alerts');
     } else if (item.id === 'history') {
@@ -132,16 +134,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'dashboard', onNa
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-        </svg>
-      ),
-    },
-    {
-      id: 'ai',
-      label: 'Diagnostic IA',
-      path: '/diagnostic',
-      icon: (
-        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>
         </svg>
       ),
     },
@@ -240,6 +232,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeItem = 'dashboard', onNa
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>
+        </svg>
+      ),
+    },
+    {
+      id: 'diagnostics-history',
+      label: 'Mes Diagnostics',
+      path: '/farmer/diagnostics',
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
         </svg>
       ),
     },

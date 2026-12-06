@@ -133,11 +133,18 @@ public class AuthController : ControllerBase
         user.ResetTokenExpiresAt = DateTime.UtcNow.AddMinutes(5); // Valide 5 minutes
         await _db.SaveChangesAsync();
 
-        await _emailService.SendPasswordResetEmailAsync(
+        var emailResult = await _emailService.SendPasswordResetEmailAsync(
             user.Email,
             $"{user.FirstName} {user.LastName}",
             resetToken
         );
+
+        if (!emailResult.Success)
+        {
+            _logger.LogError("Échec d'envoi email reset password pour {Email} : {Error}", user.Email, emailResult.ErrorMessage);
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new MessageResponse($"Impossible d'envoyer l'email de réinitialisation : {emailResult.ErrorMessage}"));
+        }
 
         return Ok(new ForgotPasswordResponse(
             "Si cette adresse correspond à un compte SaniAgri, un lien de réinitialisation a été envoyé."

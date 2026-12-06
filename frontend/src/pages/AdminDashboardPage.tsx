@@ -13,6 +13,8 @@ import {
   Cell,
 } from 'recharts';
 import api from '../services/api';
+import { fetchPingStatus, fetchSensorsDashboard, forcePingSync } from '../services/sensorsService';
+import { FirebasePingStatus, SensorItem, SensorOverview } from '../types/sensor';
 import { Sidebar } from '../components/Sidebar';
 import { FarmerModal } from '../components/FarmerModal';
 import { Toast, ToastProps } from '../components/Toast';
@@ -72,6 +74,15 @@ export const AdminDashboardPage: React.FC = () => {
   const [isIrrigating, setIsIrrigating] = useState<boolean>(false);
   const [flameStatus, setFlameStatus] = useState<'safe' | 'alert'>('safe'); // Capteur de flamme IR
 
+  // État de santé des capteurs & ping horaire Firebase
+  const [pingStatus, setPingStatus] = useState<FirebasePingStatus | null>(null);
+  const [sensorItems, setSensorItems] = useState<SensorItem[]>([]);
+  const [sensorOverview, setSensorOverview] = useState<SensorOverview>({ total: 0, connected: 0, disconnected: 0, lowBattery: 0 });
+  const [sensorOwnerFilter, setSensorOwnerFilter] = useState<string>('all');
+  const [sensorConnFilter, setSensorConnFilter] = useState<'all' | 'connected' | 'disconnected'>('all');
+  const [isSyncingPing, setIsSyncingPing] = useState(false);
+  const [isTestingEmail, setIsTestingEmail] = useState(false);
+
   // État de santé des services
   const [servicesHealth, setServicesHealth] = useState<ServiceHealth[]>([
     {
@@ -112,8 +123,19 @@ export const AdminDashboardPage: React.FC = () => {
   const loadDashboardData = async () => {
     try {
       setIsRefreshing(true);
-      const response = await api.get<Farmer[]>('/farmers');
-      setFarmers(response.data);
+      const [farmersRes, sensorsDash, ping] = await Promise.all([
+        api.get<Farmer[]>('/farmers'),
+        fetchSensorsDashboard().catch(() => null),
+        fetchPingStatus().catch(() => null),
+      ]);
+      setFarmers(farmersRes.data);
+      if (sensorsDash) {
+        setSensorItems(sensorsDash.sensors);
+        setSensorOverview(sensorsDash.overview);
+      }
+      if (ping) {
+        setPingStatus(ping);
+      }
 
       // Vérification réelle du backend
       try {
@@ -203,7 +225,44 @@ export const AdminDashboardPage: React.FC = () => {
 
   useEffect(() => {
     loadDashboardData();
+    const timer = window.setInterval(() => {
+      fetchSensorsDashboard().then((d) => {
+        setSensorItems(d.sensors);
+        setSensorOverview(d.overview);
+      }).catch(() => {});
+      fetchPingStatus().then(setPingStatus).catch(() => {});
+    }, 30000);
+    return () => window.clearInterval(timer);
   }, []);
+
+  const handleForcePingSync = async () => {
+    setIsSyncingPing(true);
+    try {
+      const updated = await forcePingSync();
+      setPingStatus(updated);
+      const dash = await fetchSensorsDashboard();
+      setSensorItems(dash.sensors);
+      setSensorOverview(dash.overview);
+      showToast('Ping horaire Firebase synchronisé. Alertes critiques vérifiées.', 'success');
+    } catch {
+      showToast('Impossible de synchroniser le ping Firebase.', 'error');
+    } finally {
+      setIsSyncingPing(false);
+    }
+  };
+
+  const handleTestEmail = async () => {
+    setIsTestingEmail(true);
+    try {
+      const res = await api.post<{ message: string }>('/alerts/test-email', {});
+      showToast(res.data?.message || 'Email de test envoyé avec succès !', 'success');
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || "Échec lors de l'envoi de l'email de test.";
+      showToast(msg, 'error');
+    } finally {
+      setIsTestingEmail(false);
+    }
+  };
 
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
     setToast({
@@ -301,9 +360,28 @@ export const AdminDashboardPage: React.FC = () => {
     return allFarms.reduce((sum, farm) => sum + (farm.areaHectares || 0), 0);
   }, [allFarms]);
 
-  // Capteurs IoT
-  const totalSensors = 18;
-  const activeSensors = 16;
+  // Capteurs IoT réels
+  const totalSensors = sensorOverview.total;
+  const activeSensors = sensorOverview.connected;
+  const sensorsOnlinePct = totalSensors > 0 ? Math.round((activeSensors / totalSensors) * 100) : 0;
+
+  const sensorOwnersList = useMemo(() => {
+    const map = new Map<string, string>();
+    sensorItems.forEach((s) => {
+      if (s.farmerId && s.farmerName) {
+        map.set(s.farmerId, s.farmerName);
+      }
+    });
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }, [sensorItems]);
+
+  const filteredAdminSensors = useMemo(() => {
+    return sensorItems.filter((s) => {
+      if (sensorOwnerFilter !== 'all' && s.farmerId !== sensorOwnerFilter) return false;
+      if (sensorConnFilter !== 'all' && s.connection.status !== sensorConnFilter) return false;
+      return true;
+    });
+  }, [sensorItems, sensorOwnerFilter, sensorConnFilter]);
 
   // Données de télémétrie 24h (Température, Humidité, Consommation Eau, Débit)
   const hourlyTelemetryData = [
@@ -768,13 +846,193 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
               <div className="kpi-pills-row">
                 <span className="kpi-mini-pill kpi-pill-active">
-                  <strong>89%</strong> en ligne
+                  <strong>{sensorsOnlinePct}%</strong> en ligne ({sensorOverview.disconnected} déconnecté{sensorOverview.disconnected > 1 ? 's' : ''})
                 </span>
                 <span className="kpi-mini-pill kpi-pill-sensor-types">
-                  Température • Humidité • Pluie • Flamme
+                  Température • Humidité • Pluie • Flamme • Sol
                 </span>
               </div>
             </div>
+          </div>
+        </section>
+
+        {/* ──────────────────────────────────────────────────────────── */}
+        {/* SECTION 2B : PING HORAIRE FIREBASE & CAPTEURS PAR UTILISATEUR */}
+        {/* ──────────────────────────────────────────────────────────── */}
+        <section style={{
+          marginTop: '1.5rem',
+          background: 'var(--card-bg)',
+          border: '1px solid var(--border)',
+          borderRadius: '16px',
+          padding: '1.35rem 1.5rem',
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.85rem', marginBottom: '1rem' }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 700 }}>
+                Supervision Ping Horaire (<code>/saniagri/ping</code>) &amp; Connectivité par Propriétaire
+              </h3>
+              <p style={{ margin: '0.2rem 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                Contrôle automatique toutes les heures : si un capteur est déconnecté, une alerte critique est envoyée dans l&apos;application et par email.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleForcePingSync}
+                disabled={isSyncingPing}
+              >
+                {isSyncingPing ? 'Synchronisation...' : '🔄 Vérifier Ping maintenant'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleTestEmail}
+                disabled={isTestingEmail}
+              >
+                {isTestingEmail ? 'Envoi...' : '✉️ Tester Email Alerte'}
+              </button>
+            </div>
+          </div>
+
+          {/* État du nœud /saniagri/ping */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+            gap: '0.75rem',
+            marginBottom: '1.15rem',
+          }}>
+            <div style={{
+              padding: '0.85rem 1rem',
+              borderRadius: '12px',
+              background: pingStatus?.raspberryOnline ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.1)',
+              border: `1px solid ${pingStatus?.raspberryOnline ? 'rgba(16,185,129,0.35)' : 'rgba(239,68,68,0.4)'}`,
+            }}>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 600 }}>PASSERELLE RASPBERRY PI</div>
+              <div style={{ fontWeight: 800, fontSize: '1.02rem', marginTop: '2px', color: pingStatus?.raspberryOnline ? '#10b981' : '#ef4444' }}>
+                {pingStatus?.raspberryOnline ? 'En ligne' : (pingStatus?.pingStale ? 'Ping expiré (>1h15)' : 'Hors ligne')}
+              </div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                Dernier ping : {pingStatus?.lastPingDate || (pingStatus?.lastPingUtc ? new Date(pingStatus.lastPingUtc).toLocaleString('fr-FR') : 'Inconnu')}
+              </div>
+            </div>
+
+            {(pingStatus?.pingSensors || []).map((ps) => (
+              <div
+                key={ps.key}
+                style={{
+                  padding: '0.85rem 1rem',
+                  borderRadius: '12px',
+                  background: 'var(--bg-secondary)',
+                  border: `1px solid ${ps.connected ? 'rgba(16,185,129,0.3)' : 'rgba(239,68,68,0.45)'}`,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                  <span style={{ fontWeight: 700, fontSize: '0.86rem' }}>{ps.label}</span>
+                  <span style={{
+                    padding: '2px 8px',
+                    borderRadius: '99px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    background: ps.connected ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.16)',
+                    color: ps.connected ? '#10b981' : '#ef4444',
+                  }}>
+                    {ps.connected ? 'Connecté' : 'Déconnecté'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  Statut : {ps.statusText}
+                </div>
+                {ps.detail && (
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                    {ps.detail}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* Tableau des capteurs par utilisateur (fermier) */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
+            <strong style={{ fontSize: '0.92rem' }}>
+              Capteurs attribués aux utilisateurs ({filteredAdminSensors.length})
+            </strong>
+            <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
+              <select
+                className="farm-select-input"
+                value={sensorOwnerFilter}
+                onChange={(e) => setSensorOwnerFilter(e.target.value)}
+              >
+                <option value="all">Tous les utilisateurs</option>
+                {sensorOwnersList.map((o) => (
+                  <option key={o.id} value={o.id}>{o.name}</option>
+                ))}
+              </select>
+              <select
+                className="farm-select-input"
+                value={sensorConnFilter}
+                onChange={(e) => setSensorConnFilter(e.target.value as 'all' | 'connected' | 'disconnected')}
+              >
+                <option value="all">Tous les états</option>
+                <option value="connected">Connectés uniquement</option>
+                <option value="disconnected">Déconnectés uniquement</option>
+              </select>
+            </div>
+          </div>
+
+          <div style={{ overflowX: 'auto' }}>
+            <table className="weather-forecast-table" style={{ width: '100%' }}>
+              <thead>
+                <tr>
+                  <th>Utilisateur (Propriétaire)</th>
+                  <th>Exploitation &amp; Zone</th>
+                  <th>Capteur</th>
+                  <th>Type</th>
+                  <th>Statut Connexion</th>
+                  <th>Dernier Ping / Mesure</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredAdminSensors.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-secondary)' }}>
+                      Aucun capteur trouvé pour ce filtre.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredAdminSensors.slice(0, 30).map((s) => {
+                    const isConn = s.connection.status === 'connected';
+                    return (
+                      <tr key={s.id || s.sensorId}>
+                        <td>
+                          <strong>{s.farmerName || 'Non assigné'}</strong>
+                          {s.farmerEmail && (
+                            <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>{s.farmerEmail}</div>
+                          )}
+                        </td>
+                        <td>
+                          <span>{s.farmName || 'Exploitation'}</span>
+                          <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>{s.zoneName}</div>
+                        </td>
+                        <td>
+                          <strong>{s.name}</strong>{' '}
+                          <code style={{ fontSize: '0.74rem' }}>{s.sensorId}</code>
+                        </td>
+                        <td>{s.type}</td>
+                        <td>
+                          <span className={`conn-badge ${isConn ? 'conn-ok' : 'conn-off'}`}>
+                            {isConn ? 'Connecté' : 'Déconnecté'}
+                          </span>
+                        </td>
+                        <td style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                          {s.connection.lastSeen ? new Date(s.connection.lastSeen).toLocaleString('fr-FR') : 'Jamais'}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </section>
 

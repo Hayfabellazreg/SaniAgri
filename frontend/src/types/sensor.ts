@@ -41,11 +41,34 @@ export interface SensorItem {
   parcelLabel?: string;
   crop?: string | null;
   farmName?: string | null;
+  farmerId?: string | null;
+  farmerName?: string | null;
+  farmerEmail?: string | null;
   position: SensorPosition;
   connection: SensorConnection;
   battery: SensorBattery;
   lastMeasurement: SensorLastMeasurement;
   source?: 'api' | 'firebase' | 'local';
+}
+
+export interface FirebasePingSensor {
+  key: string;
+  label: string;
+  connected: boolean;
+  statusText: string;
+  detail?: string | null;
+}
+
+export interface FirebasePingStatus {
+  available: boolean;
+  raspberryStatus: string;
+  raspberryOnline: boolean;
+  pingStale: boolean;
+  lastPingUtc: string | null;
+  lastPingDate: string | null;
+  timestampMs: number | null;
+  pingSensors: FirebasePingSensor[];
+  errorMessage?: string | null;
 }
 
 export interface SensorZone {

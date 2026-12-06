@@ -216,7 +216,20 @@ public class AppDbContext : DbContext
             e.HasKey(d => d.Id);
             e.Property(d => d.ImageUrl).IsRequired();
             e.Property(d => d.Maladie).HasMaxLength(200);
-            e.Property(d => d.Traitement).HasMaxLength(1000);
+            e.Property(d => d.PlantName).HasMaxLength(200);
+            e.Property(d => d.DiseaseName).HasMaxLength(200);
+            e.Property(d => d.Severity).HasMaxLength(50);
+            e.Property(d => d.Traitement).HasColumnType("text");
+            e.Property(d => d.SymptomsJson).HasColumnType("text");
+            e.Property(d => d.TreatmentPlanJson).HasColumnType("text");
+            e.Property(d => d.RecommendationsJson).HasColumnType("text");
+            e.Property(d => d.CandidatesJson).HasColumnType("text");
+            e.Property(d => d.ImageBase64).HasColumnType("text");
+
+            e.HasOne(d => d.Zone)
+             .WithMany()
+             .HasForeignKey(d => d.ZoneId)
+             .OnDelete(DeleteBehavior.SetNull);
 
             // Relation Diagnostic -> AgricultureTasks (1 à N)
             e.HasMany(d => d.Tasks)

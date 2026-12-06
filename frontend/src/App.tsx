@@ -19,6 +19,7 @@ import { HistoryPage } from './pages/HistoryPage';
 import { CalendarPage } from './pages/CalendarPage';
 import { ArrosagePage } from './pages/ArrosagePage';
 import { DiagnosticPage } from './pages/DiagnosticPage';
+import { SavedDiagnosticsPage } from './pages/SavedDiagnosticsPage';
 import { SupportProvider } from './context/SupportContext';
 import { NotificationProvider, useNotifications } from './context/NotificationContext';
 import { NotificationButton } from './components/NotificationButton';
@@ -315,8 +316,8 @@ export default function App() {
               <Route
                 path="/diagnostic"
                 element={
-                  <ProtectedRoute requiredRole="Admin">
-                    <DiagnosticPage />
+                  <ProtectedRoute requiredRole="Farmer">
+                    <Navigate to="/farmer/diagnostic" replace />
                   </ProtectedRoute>
                 }
               />
@@ -325,6 +326,14 @@ export default function App() {
                 element={
                   <ProtectedRoute requiredRole="Farmer">
                     <DiagnosticPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/farmer/diagnostics"
+                element={
+                  <ProtectedRoute requiredRole="Farmer">
+                    <SavedDiagnosticsPage />
                   </ProtectedRoute>
                 }
               />

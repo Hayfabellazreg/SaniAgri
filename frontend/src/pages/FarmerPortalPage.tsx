@@ -25,6 +25,8 @@ import {
   normalizeSensorPayload,
   REFERENCE_FIREBASE_SNAPSHOT,
 } from '../services/firebaseSensors';
+import { fetchPingStatus } from '../services/sensorsService';
+import { FirebasePingStatus } from '../types/sensor';
 import {
   fetchWeatherForecast,
   TUNISIA_WEATHER_LOCATIONS,
@@ -129,6 +131,7 @@ export const FarmerPortalPage: React.FC = () => {
     getStoredFirebaseConfig()
   );
   const [liveSensorData, setLiveSensorData] = useState<FirebaseSensorPayload | null>(null);
+  const [livePingData, setLivePingData] = useState<FirebasePingStatus | null>(null);
   const [fbStatus, setFbStatus] = useState<FirebaseConnectionStatus>('connecting');
   const [fbError, setFbError] = useState<string | null>(null);
   const [isRefreshingAll, setIsRefreshingAll] = useState(false);
@@ -148,14 +151,20 @@ export const FarmerPortalPage: React.FC = () => {
     }
   }, [location.hash]);
 
-  // Lecture REST Firebase
+  // Lecture REST Firebase (/saniagri/capteurs + ping backend)
   const loadSensorsOnce = useCallback(async (cfg: FirebaseConfig) => {
-    const result = await fetchFirebaseSensors(cfg);
+    const [result, pingRes] = await Promise.all([
+      fetchFirebaseSensors(cfg),
+      fetchPingStatus().catch(() => null),
+    ]);
     setFbStatus(result.status);
     setFbError(result.errorMessage || null);
     if (result.data) {
       setLiveSensorData(result.data);
       recordLiveTelemetrySample(result.data);
+    }
+    if (pingRes && pingRes.available) {
+      setLivePingData(pingRes);
     }
   }, []);
 
@@ -514,15 +523,45 @@ export const FarmerPortalPage: React.FC = () => {
           </div>
 
           <div className="hardware-diagnostics-row">
-            <span className={`hw-chip ${sensorData.dht11_valide ? 'hw-ok' : 'hw-off'}`}>
-              Température &amp; Air : {sensorData.dht11_valide ? 'Valide' : 'Invalide'}
-            </span>
-            <span className={`hw-chip ${sensorData.capteur_sol_valide ? 'hw-ok' : 'hw-warn'}`}>
-              Sonde Sol : {sensorData.capteur_sol_valide ? 'Valide' : 'Indisponible'}
-            </span>
-            <span className="hw-chip hw-ok">Pluviomètre : Actif</span>
-            <span className="hw-chip hw-ok">Débitmètre : Actif</span>
-            <span className="hw-chip hw-ok">Capteur Flamme : Actif</span>
+            {livePingData?.available && (
+              <span className={`hw-chip ${livePingData.raspberryOnline ? 'hw-ok' : 'hw-off'}`}>
+                Raspberry Pi : {livePingData.raspberryOnline ? 'En ligne' : (livePingData.pingStale ? 'Ping expiré' : 'Hors ligne')}
+              </span>
+            )}
+            {(() => {
+              const findPing = (k: string) => livePingData?.pingSensors.find((p) => p.key === k);
+              const dhtOk = livePingData?.available
+                ? (livePingData.raspberryOnline && (findPing('dht11')?.connected ?? sensorData.dht11_valide))
+                : sensorData.dht11_valide;
+              const solOk = livePingData?.available
+                ? (livePingData.raspberryOnline && (findPing('humidite_sol')?.connected ?? sensorData.capteur_sol_valide))
+                : sensorData.capteur_sol_valide;
+              const flowOk = livePingData?.available
+                ? (livePingData.raspberryOnline && (findPing('debitmetre')?.connected ?? true))
+                : true;
+              const flameOk = livePingData?.available
+                ? (livePingData.raspberryOnline && (findPing('flamme')?.connected ?? true))
+                : true;
+              return (
+                <>
+                  <span className={`hw-chip ${dhtOk ? 'hw-ok' : 'hw-off'}`}>
+                    DHT11 (Temp. &amp; Air) : {dhtOk ? 'Connecté' : 'Déconnecté'}
+                  </span>
+                  <span className={`hw-chip ${solOk ? 'hw-ok' : 'hw-off'}`}>
+                    Sonde Sol : {solOk ? 'Connectée' : 'Déconnectée'}
+                  </span>
+                  <span className={`hw-chip ${flowOk ? 'hw-ok' : 'hw-off'}`}>
+                    Débitmètre : {flowOk ? 'Connecté' : 'Déconnecté'}
+                  </span>
+                  <span className={`hw-chip ${flameOk ? 'hw-ok' : 'hw-off'}`}>
+                    Capteur Flamme : {flameOk ? 'Connecté' : 'Déconnecté'}
+                  </span>
+                  <span className={`hw-chip ${!livePingData?.available || livePingData.raspberryOnline ? 'hw-ok' : 'hw-off'}`}>
+                    Pluviomètre : {!livePingData?.available || livePingData.raspberryOnline ? 'Connecté' : 'Hors ligne'}
+                  </span>
+                </>
+              );
+            })()}
           </div>
         </section>
 

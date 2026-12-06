@@ -35,7 +35,30 @@ public record SensorItemDto(
     SensorPositionDto Position,
     SensorConnectionDto Connection,
     SensorBatteryDto Battery,
-    SensorLastMeasurementDto LastMeasurement
+    SensorLastMeasurementDto LastMeasurement,
+    Guid? FarmerId = null,
+    string? FarmerName = null,
+    string? FarmerEmail = null
+);
+
+public record FirebasePingSensorDto(
+    string Key,
+    string Label,
+    bool Connected,
+    string StatusText,
+    string? Detail = null
+);
+
+public record FirebasePingStatusDto(
+    bool Available,
+    string RaspberryStatus,
+    bool RaspberryOnline,
+    bool PingStale,
+    DateTime? LastPingUtc,
+    string? LastPingDate,
+    long? TimestampMs,
+    List<FirebasePingSensorDto> PingSensors,
+    string? ErrorMessage = null
 );
 
 public record SensorZoneDto(

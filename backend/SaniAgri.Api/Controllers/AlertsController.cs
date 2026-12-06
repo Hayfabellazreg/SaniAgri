@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using SaniAgri.Api.Data;
 using SaniAgri.Api.DTOs;
 using SaniAgri.Api.Models;
+using SaniAgri.Api.Services;
 
 namespace SaniAgri.Api.Controllers;
 
@@ -14,6 +15,7 @@ namespace SaniAgri.Api.Controllers;
 public class AlertsController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly IEmailService _emailService;
 
     private static readonly HashSet<string> CriticalDefectTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -33,9 +35,10 @@ public class AlertsController : ControllerBase
         "arrosage_info"
     };
 
-    public AlertsController(AppDbContext db)
+    public AlertsController(AppDbContext db, IEmailService emailService)
     {
         _db = db;
+        _emailService = emailService;
     }
 
     /// <summary>
@@ -176,7 +179,79 @@ public class AlertsController : ControllerBase
         _db.Alerts.Add(alert);
         await _db.SaveChangesAsync();
 
+        if (level == "critical" && (request.Type.Equals("capteur_hors_ligne", StringComparison.OrdinalIgnoreCase) ||
+                                    request.Type.Equals("defaut_capteur", StringComparison.OrdinalIgnoreCase)))
+        {
+            var farmer = targetSensor.Zone?.Farm?.Farmer;
+            var ownerName = farmer != null ? $"{farmer.FirstName} {farmer.LastName}".Trim() : "Exploitant";
+            if (farmer != null && !string.IsNullOrWhiteSpace(farmer.Email))
+            {
+                await _emailService.SendCriticalSensorAlertEmailAsync(
+                    farmer.Email,
+                    ownerName,
+                    targetSensor.Name,
+                    targetSensor.Reference,
+                    targetSensor.Type.ToString(),
+                    targetSensor.Zone?.Name ?? "Zone",
+                    targetSensor.Zone?.Farm?.Name ?? "Exploitation",
+                    ownerName,
+                    alert.Message,
+                    alert.DateCreation);
+            }
+
+            var adminEmails = await _db.Admins
+                .AsNoTracking()
+                .Where(a => a.IsActive && !string.IsNullOrWhiteSpace(a.Email))
+                .Select(a => new { a.Email, Name = (a.FirstName + " " + a.LastName).Trim() })
+                .ToListAsync();
+
+            foreach (var adm in adminEmails)
+            {
+                if (farmer != null && string.Equals(adm.Email, farmer.Email, StringComparison.OrdinalIgnoreCase)) continue;
+                await _emailService.SendCriticalSensorAlertEmailAsync(
+                    adm.Email,
+                    string.IsNullOrWhiteSpace(adm.Name) ? "Administrateur" : adm.Name,
+                    targetSensor.Name,
+                    targetSensor.Reference,
+                    targetSensor.Type.ToString(),
+                    targetSensor.Zone?.Name ?? "Zone",
+                    targetSensor.Zone?.Farm?.Name ?? "Exploitation",
+                    ownerName,
+                    alert.Message,
+                    alert.DateCreation);
+            }
+        }
+
         return Ok(MapToDto(alert));
+    }
+
+    public record TestEmailRequest(string? ToEmail = null);
+
+    /// <summary>Teste l'envoi SMTP d'un email d'alerte SaniAgri (Admin uniquement).</summary>
+    [HttpPost("test-email")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> SendTestEmail([FromBody] TestEmailRequest? request = null)
+    {
+        var userId = GetCurrentUserId();
+        if (userId == null) return Unauthorized();
+
+        var admin = await _db.Admins.AsNoTracking().FirstOrDefaultAsync(a => a.Id == userId.Value);
+        var targetEmail = !string.IsNullOrWhiteSpace(request?.ToEmail)
+            ? request!.ToEmail!.Trim()
+            : admin?.Email;
+
+        if (string.IsNullOrWhiteSpace(targetEmail))
+            return BadRequest(new MessageResponse("Aucune adresse email cible configurée."));
+
+        var recipientName = admin != null ? $"{admin.FirstName} {admin.LastName}".Trim() : "Administrateur";
+        var result = await _emailService.SendTestEmailAsync(targetEmail, recipientName);
+        if (!result.Success)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new MessageResponse($"Échec de l'envoi SMTP : {result.ErrorMessage}"));
+        }
+
+        return Ok(new MessageResponse($"Email de test envoyé avec succès à {targetEmail}."));
     }
 
     /// <summary>Marquer une alerte comme lue.</summary>

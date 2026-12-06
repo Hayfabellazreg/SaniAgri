@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Sidebar } from '../components/Sidebar';
-import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import api from '../services/api';
 
@@ -30,41 +30,80 @@ interface PlantAnalysisResponse {
   analyzed_at: string;
 }
 
-interface SavedDiagnosticItem {
+interface FarmerZoneOption {
   id: string;
-  imageUrl: string;
-  maladie: string | null;
-  confiance: number | null;
-  traitement: string | null;
-  createdAt: string;
-  farmerName?: string;
+  name: string;
+  crop?: string | null;
+  farmName?: string | null;
 }
 
+interface SavedDiagnosticResponse {
+  id: string;
+  zoneId?: string | null;
+  zoneName?: string | null;
+  createdAt: string;
+}
+
+const fileToCompressedDataUrl = (file: File): Promise<string | null> =>
+  new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 640;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.onerror = () => resolve(null);
+      img.src = String(reader.result || '');
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+
 export const DiagnosticPage: React.FC = () => {
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'Admin';
-  const { triggerAlert, refreshAlerts } = useNotifications();
+  const navigate = useNavigate();
+  const { refreshAlerts } = useNotifications();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [imageBase64, setImageBase64] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [result, setResult] = useState<PlantAnalysisResponse | null>(null);
-  const [history, setHistory] = useState<SavedDiagnosticItem[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const loadHistory = useCallback(async () => {
+  // Zones du fermier + workflow de sauvegarde
+  const [zones, setZones] = useState<FarmerZoneOption[]>([]);
+  const [saveChoice, setSaveChoice] = useState<'undecided' | 'save' | 'skip'>('undecided');
+  const [selectedZoneId, setSelectedZoneId] = useState<string>('');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [savedDiagnostic, setSavedDiagnostic] = useState<SavedDiagnosticResponse | null>(null);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+
+  const loadZones = useCallback(async () => {
     try {
-      const res = await api.get<SavedDiagnosticItem[]>('/diagnostics');
-      setHistory(Array.isArray(res.data) ? res.data : []);
+      const res = await api.get<FarmerZoneOption[]>('/zones');
+      setZones(Array.isArray(res.data) ? res.data : []);
     } catch {
-      // Historique optionnel si backend arrêté
+      setZones([]);
     }
   }, []);
 
   useEffect(() => {
-    loadHistory();
-  }, [loadHistory]);
+    loadZones();
+  }, [loadZones]);
 
   useEffect(() => {
     return () => {
@@ -72,7 +111,23 @@ export const DiagnosticPage: React.FC = () => {
     };
   }, [previewUrl]);
 
-  const handleFileSelected = (file: File | null) => {
+  const resetAll = () => {
+    setSelectedFile(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    setImageBase64(null);
+    setResult(null);
+    setError(null);
+    setSaveChoice('undecided');
+    setSelectedZoneId('');
+    setSaveError(null);
+    setSavedDiagnostic(null);
+  };
+
+  const handleFileSelected = async (file: File | null) => {
     if (!file) return;
     const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
     if (!allowed.includes(file.type)) {
@@ -85,9 +140,15 @@ export const DiagnosticPage: React.FC = () => {
     }
     setError(null);
     setResult(null);
+    setSaveChoice('undecided');
+    setSelectedZoneId('');
+    setSaveError(null);
+    setSavedDiagnostic(null);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
+    const compressed = await fileToCompressedDataUrl(file);
+    setImageBase64(compressed);
   };
 
   const handleAnalyze = async () => {
@@ -97,6 +158,10 @@ export const DiagnosticPage: React.FC = () => {
     }
 
     setError(null);
+    setSaveChoice('undecided');
+    setSelectedZoneId('');
+    setSaveError(null);
+    setSavedDiagnostic(null);
     setIsAnalyzing(true);
     try {
       const formData = new FormData();
@@ -110,7 +175,6 @@ export const DiagnosticPage: React.FC = () => {
         });
         analysis = res.data;
       } catch {
-        // Repli direct sur le proxy /ai si le backend .NET est hors ligne
         const aiDirectUrl = import.meta.env.VITE_AI_SERVICE_URL
           ? `${String(import.meta.env.VITE_AI_SERVICE_URL).replace(/\/+$/, '')}/api/v1/analyze`
           : '/ai/api/v1/analyze';
@@ -122,21 +186,70 @@ export const DiagnosticPage: React.FC = () => {
       }
 
       setResult(analysis);
-      await loadHistory();
-
-      if (analysis && !analysis.is_healthy) {
-        await triggerAlert({
-          type: 'maladie_detectee',
-          message: `Maladie détectée (${analysis.prediction}) — Confiance ${(analysis.confidence * 100).toFixed(1)}%.`,
-          hasDefect: analysis.severity === 'critical' || analysis.confidence >= 0.45,
-          requestedLevel: analysis.severity === 'critical' ? 'critical' : 'warning',
-        });
-      }
-      refreshAlerts();
     } catch {
       setError("Impossible d'analyser la photo. Vérifiez que le service IA (port 8000) est bien démarré.");
     } finally {
       setIsAnalyzing(false);
+    }
+  };
+
+  const handleConfirmSave = async () => {
+    if (!result) return;
+    if (!selectedZoneId) {
+      setSaveError('Veuillez obligatoirement choisir la zone agricole à laquelle appartient ce diagnostic.');
+      return;
+    }
+
+    setSaveError(null);
+    setIsSaving(true);
+    try {
+      const res = await api.post<SavedDiagnosticResponse>('/diagnostics', {
+        zoneId: selectedZoneId,
+        imageUrl: selectedFile?.name || 'photo_plante.jpg',
+        prediction: result.prediction,
+        plantName: result.plant_name,
+        diseaseName: result.disease_name,
+        isHealthy: result.is_healthy,
+        severity: result.severity,
+        confidence: result.confidence,
+        symptoms: result.symptoms || [],
+        treatmentPlan: result.treatment_plan || [],
+        recommendations: result.recommendations || [],
+        candidates: (result.candidates || []).map((c) => ({
+          name: c.name,
+          confidence: c.confidence,
+          description: c.description,
+          isHealthy: c.is_healthy,
+        })),
+        imageBase64,
+      });
+
+      setSavedDiagnostic(res.data);
+      refreshAlerts();
+    } catch (err: any) {
+      setSaveError(err?.response?.data?.message || 'Erreur lors de la sauvegarde du diagnostic.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDownloadPdf = async (diagnosticId: string) => {
+    setIsDownloadingPdf(true);
+    try {
+      const res = await api.get(`/diagnostics/${diagnosticId}/pdf`, { responseType: 'blob' });
+      const blob = new Blob([res.data], { type: 'application/pdf' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `diagnostic_saniagri_${new Date().toISOString().slice(0, 10)}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch {
+      setSaveError('Impossible de télécharger le rapport PDF pour le moment.');
+    } finally {
+      setIsDownloadingPdf(false);
     }
   };
 
@@ -160,12 +273,18 @@ export const DiagnosticPage: React.FC = () => {
               Diagnostic IA des Maladies Végétales
             </h1>
             <p style={{ color: 'var(--text-secondary)', margin: '0.25rem 0 0' }}>
-              Importez une photo de feuille ou de culture pour l&apos;analyser avec le modèle entraîné (<code>plant_cls_best.pt</code>) et obtenir un rapport détaillé
+              Importez une photo de feuille ou de culture pour l&apos;analyser, puis décidez si vous souhaitez la sauvegarder par zone.
             </p>
           </div>
-          <span style={{ padding: '6px 14px', borderRadius: '99px', background: 'rgba(139,92,246,0.16)', color: '#a78bfa', fontWeight: 600, fontSize: '0.82rem' }}>
-            Modèle YOLO11-cls · 296 classes
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn-farmer-outline"
+              onClick={() => navigate('/farmer/diagnostics')}
+            >
+              📂 Mes Diagnostics enregistrés →
+            </button>
+          </div>
         </div>
 
         {error && <div className="alert alert-error" style={{ marginBottom: '1.25rem' }}>{error}</div>}
@@ -210,6 +329,7 @@ export const DiagnosticPage: React.FC = () => {
               }}
             >
               <input
+                ref={fileInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 style={{ display: 'none' }}
@@ -266,15 +386,10 @@ export const DiagnosticPage: React.FC = () => {
                 {isAnalyzing ? 'Analyse par le modèle IA en cours...' : 'Analyser la photo'}
               </button>
 
-              {selectedFile && (
+              {(selectedFile || result) && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedFile(null);
-                    if (previewUrl) URL.revokeObjectURL(previewUrl);
-                    setPreviewUrl(null);
-                    setResult(null);
-                  }}
+                  onClick={resetAll}
                   className="btn-farmer-outline"
                 >
                   Réinitialiser
@@ -306,7 +421,7 @@ export const DiagnosticPage: React.FC = () => {
             {isAnalyzing && (
               <div style={{ textAlign: 'center', padding: '3.5rem 1rem', color: 'var(--text-secondary)' }}>
                 <div className="spinner-large" />
-                <p>Exécution du modèle <code>plant_cls_best.pt</code> en cours...</p>
+                <p>Analyse de la photo en cours...</p>
               </div>
             )}
 
@@ -332,9 +447,6 @@ export const DiagnosticPage: React.FC = () => {
                         fontWeight: 700,
                       }}>
                         {meta.label}
-                      </span>
-                      <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                        Modèle : {result.model_name} {result.is_mock ? '(Simulation)' : '(Réel)'}
                       </span>
                     </div>
 
@@ -437,57 +549,173 @@ export const DiagnosticPage: React.FC = () => {
                       </ul>
                     </div>
                   )}
+
+                  {/* 3. Choix de sauvegarde + Zone obligatoire + Téléchargement PDF optionnel */}
+                  <div style={{
+                    marginTop: '0.35rem',
+                    padding: '1.2rem',
+                    borderRadius: '14px',
+                    background: 'var(--bg-secondary)',
+                    border: '1px solid var(--border)',
+                  }}>
+                    <h4 style={{ margin: '0 0 0.5rem', fontSize: '0.96rem', fontWeight: 700 }}>
+                      3. Sauvegarder ce diagnostic ?
+                    </h4>
+
+                    {saveError && (
+                      <div className="alert alert-error" style={{ marginBottom: '0.85rem' }}>
+                        {saveError}
+                      </div>
+                    )}
+
+                    {savedDiagnostic ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                        <div style={{
+                          padding: '0.85rem 1rem',
+                          borderRadius: '10px',
+                          background: 'rgba(16,185,129,0.14)',
+                          border: '1px solid rgba(16,185,129,0.4)',
+                          color: '#10b981',
+                          fontWeight: 700,
+                          fontSize: '0.9rem',
+                        }}>
+                          ✓ Diagnostic sauvegardé avec succès dans la zone « {savedDiagnostic.zoneName || 'sélectionnée'} » !
+                        </div>
+
+                        <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                          Souhaitez-vous télécharger le rapport complet de ce diagnostic en PDF ?
+                        </p>
+
+                        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadPdf(savedDiagnostic.id)}
+                            disabled={isDownloadingPdf}
+                            className="btn btn-primary"
+                          >
+                            {isDownloadingPdf ? 'Génération du PDF...' : '📄 Télécharger en PDF'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-farmer-outline"
+                            onClick={() => navigate('/farmer/diagnostics')}
+                          >
+                            Consulter tous mes diagnostics →
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-farmer-outline"
+                            onClick={resetAll}
+                          >
+                            Nouvelle analyse
+                          </button>
+                        </div>
+                      </div>
+                    ) : saveChoice === 'undecided' ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                        <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                          Voulez-vous conserver ce diagnostic dans votre historique (avec attribution obligatoire à une zone agricole) ?
+                        </p>
+                        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={() => setSaveChoice('save')}
+                          >
+                            ✓ Oui, sauvegarder ce diagnostic
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-farmer-outline"
+                            onClick={() => setSaveChoice('skip')}
+                          >
+                            Non, ne pas sauvegarder
+                          </button>
+                        </div>
+                      </div>
+                    ) : saveChoice === 'skip' ? (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                        <span style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                          Ce diagnostic ne sera pas enregistré dans votre historique.
+                        </span>
+                        <div style={{ display: 'flex', gap: '0.6rem' }}>
+                          <button
+                            type="button"
+                            className="btn-farmer-outline"
+                            onClick={() => setSaveChoice('save')}
+                          >
+                            Finalement sauvegarder
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={resetAll}
+                          >
+                            Nouvelle photo
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                        <div>
+                          <label
+                            htmlFor="diagnostic-zone-select"
+                            style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700, marginBottom: '0.4rem' }}
+                          >
+                            Zone agricole concernée <span style={{ color: '#ef4444' }}>* (obligatoire)</span>
+                          </label>
+                          <select
+                            id="diagnostic-zone-select"
+                            className="form-input"
+                            value={selectedZoneId}
+                            onChange={(e) => {
+                              setSelectedZoneId(e.target.value);
+                              setSaveError(null);
+                            }}
+                            required
+                          >
+                            <option value="">-- Sélectionnez une zone (obligatoire) --</option>
+                            {zones.map((z) => (
+                              <option key={z.id} value={z.id}>
+                                {z.name}{z.farmName ? ` — ${z.farmName}` : ''}{z.crop ? ` (${z.crop})` : ''}
+                              </option>
+                            ))}
+                          </select>
+                          {zones.length === 0 && (
+                            <p style={{ margin: '0.4rem 0 0', fontSize: '0.8rem', color: '#f59e0b' }}>
+                              Aucune zone agricole trouvée pour votre compte. Créez ou demandez à l&apos;administrateur d&apos;assigner une zone dans « Mes Fermes ».
+                            </p>
+                          )}
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={isSaving || zones.length === 0}
+                            onClick={handleConfirmSave}
+                          >
+                            {isSaving ? 'Sauvegarde en cours...' : 'Confirmer et sauvegarder'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-farmer-outline"
+                            onClick={() => {
+                              setSaveChoice('undecided');
+                              setSaveError(null);
+                            }}
+                          >
+                            Annuler
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })()}
           </section>
         </div>
-
-        {/* Historique des diagnostics enregistrés */}
-        {history.length > 0 && (
-          <section style={{
-            marginTop: '1.5rem',
-            background: 'var(--card-bg)',
-            borderRadius: '16px',
-            border: '1px solid var(--border)',
-            overflow: 'hidden',
-          }}>
-            <div style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--border)', fontWeight: 700 }}>
-              Historique des diagnostics photo ({history.length})
-            </div>
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.86rem' }}>
-                <thead>
-                  <tr style={{ background: 'var(--bg-secondary)' }}>
-                    {['Date', ...(isAdmin ? ['Fermier'] : []), 'Fichier', 'Diagnostic', 'Confiance', 'Traitement'].map((h) => (
-                      <th key={h} style={{ padding: '10px 14px', textAlign: 'left', color: 'var(--text-secondary)', fontSize: '0.76rem', textTransform: 'uppercase' }}>
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {history.slice(0, 20).map((item) => (
-                    <tr key={item.id} style={{ borderTop: '1px solid var(--border)' }}>
-                      <td style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}>
-                        {new Date(item.createdAt).toLocaleString('fr-FR')}
-                      </td>
-                      {isAdmin && <td style={{ padding: '10px 14px', fontWeight: 600 }}>{item.farmerName || '—'}</td>}
-                      <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>{item.imageUrl}</td>
-                      <td style={{ padding: '10px 14px', fontWeight: 700 }}>{item.maladie || '—'}</td>
-                      <td style={{ padding: '10px 14px', fontWeight: 700, color: '#10b981' }}>
-                        {item.confiance != null ? `${item.confiance.toFixed(1)} %` : '—'}
-                      </td>
-                      <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>
-                        {item.traitement || '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
       </main>
     </div>
   );

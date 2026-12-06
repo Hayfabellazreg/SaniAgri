@@ -39,6 +39,9 @@ export const DEFAULT_FIREBASE_DB_URL =
 export const DEFAULT_FIREBASE_SENSORS_PATH =
   import.meta.env.VITE_FIREBASE_SENSORS_PATH || '/saniagri/capteurs';
 
+export const DEFAULT_FIREBASE_PING_PATH =
+  import.meta.env.VITE_FIREBASE_PING_PATH || '/saniagri/ping';
+
 const FIREBASE_CONFIG_STORAGE_KEY = 'saniagri_firebase_config';
 
 export interface FirebaseConfig {
@@ -219,6 +222,133 @@ export const fetchFirebaseSensors = async (
         err instanceof Error
           ? `Connexion Firebase impossible : ${err.message}`
           : 'Connexion Firebase impossible.',
+    };
+  }
+};
+
+export interface RawFirebasePingData {
+  available: boolean;
+  raspberryStatus: string;
+  raspberryOnline: boolean;
+  pingStale: boolean;
+  lastPingUtc: string | null;
+  lastPingDate: string | null;
+  timestampMs: number | null;
+  capteurs: {
+    dht11?: { connecte: boolean; statut: string; derniere_mesure?: string };
+    debitmetre?: { connecte: boolean; statut: string; total_impulsions?: number };
+    flamme?: { connecte: boolean; statut: string; valeur?: number };
+    humidite_sol?: { connecte: boolean; statut: string; en_marche?: boolean };
+  };
+  errorMessage?: string;
+}
+
+const PING_STALE_MS = 75 * 60 * 1000;
+
+export const fetchFirebasePing = async (
+  config: FirebaseConfig
+): Promise<RawFirebasePingData> => {
+  const cleanBase = config.dbUrl.replace(/\/+$/, '');
+  const cleanPath = DEFAULT_FIREBASE_PING_PATH.startsWith('/')
+    ? DEFAULT_FIREBASE_PING_PATH
+    : `/${DEFAULT_FIREBASE_PING_PATH}`;
+  let url = `${cleanBase}${cleanPath}.json`;
+  if (config.authToken) {
+    url += `?auth=${encodeURIComponent(config.authToken)}`;
+  }
+
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      return {
+        available: false,
+        raspberryStatus: 'inconnu',
+        raspberryOnline: false,
+        pingStale: true,
+        lastPingUtc: null,
+        lastPingDate: null,
+        timestampMs: null,
+        capteurs: {},
+        errorMessage: `HTTP ${res.status}`,
+      };
+    }
+
+    const json = (await res.json()) as Record<string, any> | null;
+    if (!json || typeof json !== 'object') {
+      return {
+        available: false,
+        raspberryStatus: 'inconnu',
+        raspberryOnline: false,
+        pingStale: true,
+        lastPingUtc: null,
+        lastPingDate: null,
+        timestampMs: null,
+        capteurs: {},
+        errorMessage: 'Nœud /saniagri/ping vide.',
+      };
+    }
+
+    const raspberryStatus = typeof json.raspberry === 'string' ? json.raspberry : 'inconnu';
+    const lastPingDate = typeof json.date === 'string' ? json.date : null;
+    const tsRaw = typeof json.timestamp === 'number' ? json.timestamp : null;
+    let lastPingMs: number | null = null;
+    if (tsRaw && tsRaw > 0) {
+      lastPingMs = tsRaw > 10_000_000_000 ? tsRaw : tsRaw * 1000;
+    } else if (lastPingDate) {
+      const parsed = Date.parse(lastPingDate.replace(' ', 'T'));
+      if (!Number.isNaN(parsed)) lastPingMs = parsed;
+    }
+
+    const pingStale = lastPingMs !== null ? Date.now() - lastPingMs > PING_STALE_MS : true;
+    const raspberryOnline = raspberryStatus.toLowerCase() === 'en_ligne' && !pingStale;
+    const c = (json.capteurs && typeof json.capteurs === 'object' ? json.capteurs : {}) as Record<string, any>;
+
+    return {
+      available: true,
+      raspberryStatus,
+      raspberryOnline,
+      pingStale,
+      lastPingUtc: lastPingMs ? new Date(lastPingMs).toISOString() : null,
+      lastPingDate,
+      timestampMs: tsRaw,
+      capteurs: {
+        dht11: c.dht11 ? {
+          connecte: Boolean(c.dht11.connecte),
+          statut: String(c.dht11.statut || ''),
+          derniere_mesure: typeof c.dht11.derniere_mesure === 'string' ? c.dht11.derniere_mesure : undefined,
+        } : undefined,
+        debitmetre: c.debitmetre ? {
+          connecte: Boolean(c.debitmetre.connecte),
+          statut: String(c.debitmetre.statut || ''),
+          total_impulsions: typeof c.debitmetre.total_impulsions === 'number' ? c.debitmetre.total_impulsions : undefined,
+        } : undefined,
+        flamme: c.flamme ? {
+          connecte: Boolean(c.flamme.connecte),
+          statut: String(c.flamme.statut || ''),
+          valeur: typeof c.flamme.valeur === 'number' ? c.flamme.valeur : undefined,
+        } : undefined,
+        humidite_sol: c.humidite_sol ? {
+          connecte: Boolean(c.humidite_sol.connecte),
+          statut: String(c.humidite_sol.statut || ''),
+          en_marche: typeof c.humidite_sol.en_marche === 'boolean' ? c.humidite_sol.en_marche : undefined,
+        } : undefined,
+      },
+    };
+  } catch (err) {
+    return {
+      available: false,
+      raspberryStatus: 'inconnu',
+      raspberryOnline: false,
+      pingStale: true,
+      lastPingUtc: null,
+      lastPingDate: null,
+      timestampMs: null,
+      capteurs: {},
+      errorMessage: err instanceof Error ? err.message : 'Erreur réseau',
     };
   }
 };
