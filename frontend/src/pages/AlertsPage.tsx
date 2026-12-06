@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Sidebar } from '../components/Sidebar';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -35,6 +36,7 @@ const typeLabel: Record<string, string> = {
 export const AlertsPage: React.FC = () => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'Admin';
+  const navigate = useNavigate();
   const { refreshAlerts } = useNotifications();
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -238,23 +240,42 @@ export const AlertsPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {!alert.lue ? (
-                    <button
-                      onClick={() => handleMarkRead(alert.id)}
-                      style={{
-                        background: 'transparent', border: '1px solid var(--border)',
-                        borderRadius: '8px', padding: '6px 14px',
-                        color: 'var(--text-secondary)', cursor: 'pointer',
-                        fontSize: '0.8rem', fontWeight: 600, whiteSpace: 'nowrap',
-                      }}
-                    >
-                      ✓ Lu
-                    </button>
-                  ) : (
-                    <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontStyle: 'italic', whiteSpace: 'nowrap' }}>
-                      Lu
-                    </span>
-                  )}
+                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                    {alert.diagnosticId && !isAdmin && (
+                      <button
+                        onClick={() => {
+                          if (!alert.lue) handleMarkRead(alert.id);
+                          navigate(`/farmer/diagnostics?id=${encodeURIComponent(alert.diagnosticId!)}`);
+                        }}
+                        style={{
+                          background: '#10b981', border: 'none',
+                          borderRadius: '8px', padding: '6px 12px',
+                          color: '#fff', cursor: 'pointer',
+                          fontSize: '0.78rem', fontWeight: 700, whiteSpace: 'nowrap',
+                        }}
+                      >
+                        📷 Voir photo &amp; zone →
+                      </button>
+                    )}
+
+                    {!alert.lue ? (
+                      <button
+                        onClick={() => handleMarkRead(alert.id)}
+                        style={{
+                          background: 'transparent', border: '1px solid var(--border)',
+                          borderRadius: '8px', padding: '6px 14px',
+                          color: 'var(--text-secondary)', cursor: 'pointer',
+                          fontSize: '0.8rem', fontWeight: 600, whiteSpace: 'nowrap',
+                        }}
+                      >
+                        ✓ Lu
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontStyle: 'italic', whiteSpace: 'nowrap' }}>
+                        Lu
+                      </span>
+                    )}
+                  </div>
                 </div>
               );
             })}

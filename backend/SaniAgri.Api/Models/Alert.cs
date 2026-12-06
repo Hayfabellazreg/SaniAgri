@@ -12,4 +12,8 @@ public class Alert
     // FK → Capteur qui a déclenché l'alerte
     public Guid   SensorId { get; set; }
     public Sensor Sensor   { get; set; } = null!;
+
+    // FK optionnelle → Diagnostic IA (ex: caméra Firebase)
+    public Guid?       DiagnosticId { get; set; }
+    public Diagnostic? Diagnostic   { get; set; }
 }

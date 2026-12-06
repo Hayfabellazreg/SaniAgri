@@ -55,7 +55,8 @@ public record AlertDto(
     string SensorType,
     string ZoneName,
     string? FarmName = null,
-    string? FarmerName = null
+    string? FarmerName = null,
+    Guid? DiagnosticId = null
 );
 
 public record TriggerAlertRequest(

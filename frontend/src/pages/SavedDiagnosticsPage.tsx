@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Sidebar } from '../components/Sidebar';
 import api from '../services/api';
 
@@ -40,6 +40,8 @@ interface ZoneFilterOption {
 
 export const SavedDiagnosticsPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedDiagId = searchParams.get('id');
   const [items, setItems] = useState<SavedDiagnosticDetail[]>([]);
   const [zones, setZones] = useState<ZoneFilterOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -62,17 +64,32 @@ export const SavedDiagnosticsPage: React.FC = () => {
       const list = Array.isArray(diagRes.data) ? diagRes.data : [];
       setItems(list);
       setZones(Array.isArray(zonesRes.data) ? zonesRes.data : []);
-      setSelectedItem((prev) => (prev ? list.find((x) => x.id === prev.id) || list[0] || null : list[0] || null));
+      setSelectedItem((prev) => {
+        if (requestedDiagId) {
+          const matched = list.find((x) => x.id === requestedDiagId);
+          if (matched) return matched;
+        }
+        return prev ? list.find((x) => x.id === prev.id) || list[0] || null : list[0] || null;
+      });
     } catch {
       setError('Impossible de charger vos diagnostics enregistrés.');
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [requestedDiagId]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (requestedDiagId && items.length > 0) {
+      const matched = items.find((x) => x.id === requestedDiagId);
+      if (matched) {
+        setSelectedItem(matched);
+      }
+    }
+  }, [requestedDiagId, items]);
 
   const filteredItems = useMemo(() => {
     return items.filter((d) => {
@@ -301,6 +318,21 @@ export const SavedDiagnosticsPage: React.FC = () => {
                       {item.maladie || 'Diagnostic IA'}
                     </h3>
 
+                    {item.imageUrl.startsWith('firebase:') && (
+                      <span style={{
+                        display: 'inline-block',
+                        marginTop: '0.2rem',
+                        padding: '2px 8px',
+                        borderRadius: '6px',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        background: 'rgba(59,130,246,0.14)',
+                        color: '#60a5fa',
+                      }}>
+                        📷 Caméra automatique (Firebase)
+                      </span>
+                    )}
+
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginTop: '0.45rem', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
                       <span>
                         📍 Zone : <strong style={{ color: 'var(--text-primary)' }}>{item.zoneName || 'Non renseignée'}</strong>
@@ -428,12 +460,12 @@ export const SavedDiagnosticsPage: React.FC = () => {
                     {selectedItem.imageBase64 && (
                       <div style={{ textAlign: 'center', background: 'var(--bg-secondary)', padding: '0.75rem', borderRadius: '12px' }}>
                         <img
-                          src={selectedItem.imageBase64}
+                          src={selectedItem.imageBase64.startsWith('data:') ? selectedItem.imageBase64 : `data:image/jpeg;base64,${selectedItem.imageBase64}`}
                           alt={selectedItem.imageUrl}
-                          style={{ maxWidth: '100%', maxHeight: '240px', borderRadius: '8px', objectFit: 'contain' }}
+                          style={{ maxWidth: '100%', maxHeight: '260px', borderRadius: '8px', objectFit: 'contain' }}
                         />
                         <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
-                          {selectedItem.imageUrl}
+                          {selectedItem.imageUrl.startsWith('firebase:') ? 'Photo capturée par la caméra de zone' : selectedItem.imageUrl}
                         </div>
                       </div>
                     )}

@@ -207,6 +207,10 @@ public class AppDbContext : DbContext
             e.Property(a => a.Niveau).HasMaxLength(50);
             e.Property(a => a.Message).IsRequired();
             e.HasIndex(a => new { a.SensorId, a.DateCreation });
+            e.HasOne(a => a.Diagnostic)
+             .WithMany()
+             .HasForeignKey(a => a.DiagnosticId)
+             .OnDelete(DeleteBehavior.SetNull);
         });
 
         // ── Diagnostic ────────────────────────────────────────

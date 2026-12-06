@@ -65,6 +65,7 @@ export interface Alert {
   zoneName: string;
   farmName?: string | null;
   farmerName?: string | null;
+  diagnosticId?: string | null;
 }
 
 // ── AgricultureTask ───────────────────────────────────────────────────────────

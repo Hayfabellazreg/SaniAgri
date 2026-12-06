@@ -11,7 +11,9 @@ export interface AlertNotification {
   severity: 'critical' | 'warning' | 'info';
   read: boolean;
   farmName?: string;
+  zoneName?: string;
   deviceCode?: string;
+  diagnosticId?: string | null;
 }
 
 interface NotificationButtonProps {
@@ -185,7 +187,14 @@ export const NotificationButton: React.FC<NotificationButtonProps> = ({
                   <div
                     key={notif.id}
                     className={`notif-item ${!notif.read ? 'unread' : ''} notif-sev-${notif.severity}`}
-                    onClick={() => onMarkAsRead(notif.id)}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => {
+                      onMarkAsRead(notif.id);
+                      if (notif.diagnosticId && user?.role !== 'Admin') {
+                        setIsOpen(false);
+                        navigate(`/farmer/diagnostics?id=${encodeURIComponent(notif.diagnosticId)}`);
+                      }
+                    }}
                   >
                     <div className="notif-item-left">
                       {getCategoryIcon(notif.category)}
@@ -203,6 +212,11 @@ export const NotificationButton: React.FC<NotificationButtonProps> = ({
                         )}
                         {notif.deviceCode && (
                           <span className="notif-meta-code">{notif.deviceCode}</span>
+                        )}
+                        {notif.diagnosticId && user?.role !== 'Admin' && (
+                          <span className="notif-meta-tag" style={{ background: 'rgba(16,185,129,0.16)', color: '#10b981', fontWeight: 700 }}>
+                            📷 Voir photo &amp; zone →
+                          </span>
                         )}
                       </div>
                     </div>

@@ -30,11 +30,12 @@ public class SensorProvisioningService : ISensorProvisioningService
 
     private static readonly SharedSensorTemplate[] SharedTemplates =
     [
-        new("temp",  "DHT11 — Température",     "DHT11-TEMP",  SensorType.Temperature, 120, 75,  17.4, "°C"),
-        new("air",   "DHT11 — Humidité air",    "DHT11-AIR",   SensorType.Humidity,    165, 85,  93.0, "%"),
-        new("rain",  "Capteur de pluie",        "RAIN-PIN16",  SensorType.Rain,        220, 110, 0.0,  "mm"),
-        new("flame", "Capteur de flamme",       "IR-PIN13",    SensorType.Flame,       260, 140, 0.0,  "état"),
-        new("flow",  "Débitmètre",              "YF-S201",     SensorType.Flow,        190, 195, 0.0,  "L/min"),
+        new("temp",   "DHT11 — Température",     "DHT11-TEMP",  SensorType.Temperature, 120, 75,  17.4, "°C"),
+        new("air",    "DHT11 — Humidité air",    "DHT11-AIR",   SensorType.Humidity,    165, 85,  93.0, "%"),
+        new("rain",   "Capteur de pluie",        "RAIN-PIN16",  SensorType.Rain,        220, 110, 0.0,  "mm"),
+        new("flame",  "Capteur de flamme",       "IR-PIN13",    SensorType.Flame,       260, 140, 0.0,  "état"),
+        new("flow",   "Débitmètre",              "YF-S201",     SensorType.Flow,        190, 195, 0.0,  "L/min"),
+        new("camera", "Caméra IA (Plantes)",     "CAM-IA-01",   SensorType.Other,       175, 120, 0.0,  "état"),
     ];
 
     public SensorProvisioningService(AppDbContext db)
@@ -132,9 +133,33 @@ public class SensorProvisioningService : ISensorProvisioningService
 
         foreach (var zone in allZones)
         {
-            if (zone.Sensors.Count > 0) continue;
-
             var zoneShort = zone.Id.ToString("N")[..8];
+
+            // Garantir que chaque zone possède une caméra IA
+            if (!zone.Sensors.Any(IsCameraSensor))
+            {
+                var camSensor = new Sensor
+                {
+                    SensorKey = $"camera_{zoneShort}",
+                    Name = "Caméra IA (Plantes)",
+                    Reference = "CAM-IA-01",
+                    Type = SensorType.Other,
+                    Etat = "connected",
+                    PositionX = 175,
+                    PositionY = 120,
+                    BatteryAvailable = false,
+                    Batterie = null,
+                    LastSeen = now,
+                    ZoneId = zone.Id,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                };
+                zone.Sensors.Add(camSensor);
+                _db.Sensors.Add(camSensor);
+                changed = true;
+            }
+
+            if (zone.Sensors.Count > 1) continue;
             foreach (var tpl in SharedTemplates)
             {
                 var sensor = new Sensor
@@ -227,6 +252,13 @@ public class SensorProvisioningService : ISensorProvisioningService
         (s.Name.Contains("pompe", StringComparison.OrdinalIgnoreCase) ||
          s.Reference.Contains("pompe", StringComparison.OrdinalIgnoreCase) ||
          s.SensorKey.Contains("pompe", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsCameraSensor(Sensor s) =>
+        s.Type == SensorType.Other &&
+        (s.Name.Contains("caméra", StringComparison.OrdinalIgnoreCase) ||
+         s.Name.Contains("camera", StringComparison.OrdinalIgnoreCase) ||
+         s.Reference.Contains("CAM", StringComparison.OrdinalIgnoreCase) ||
+         s.SensorKey.StartsWith("camera", StringComparison.OrdinalIgnoreCase));
 
     private async Task<Dictionary<SensorType, List<(double Valeur, string Unite, DateTime Horodatage)>>> GetSharedReferenceSeriesAsync(
         DateTime now,

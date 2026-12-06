@@ -296,6 +296,8 @@ public class FirebaseSyncService : IFirebaseSyncService
                     }
                 }
 
+                await SyncFirebaseDiagnosticsAsync(sensors, ct);
+
                 await _db.SaveChangesAsync(ct);
 
                 if (disconnectedAlertsToNotify.Count > 0)
@@ -478,6 +480,141 @@ public class FirebaseSyncService : IFirebaseSyncService
             }
         }
     }
+
+    private async Task SyncFirebaseDiagnosticsAsync(List<Sensor> sensors, CancellationToken ct)
+    {
+        try
+        {
+            if (sensors.Count == 0) return;
+
+            var url = await BuildAuthenticatedFirebaseUrlAsync(
+                _config["Firebase:DiagnosticsPath"]
+                ?? Environment.GetEnvironmentVariable("FIREBASE_DIAGNOSTICS_PATH")
+                ?? "/saniagri/diagnostics",
+                ct);
+
+            var client = _httpClientFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(10);
+            using var resp = await client.GetAsync(url, ct);
+            if (!resp.IsSuccessStatusCode) return;
+
+            var json = await resp.Content.ReadAsStringAsync(ct);
+            if (string.IsNullOrWhiteSpace(json) || json == "null") return;
+
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return;
+
+            var existingKeys = (await _db.Diagnostics
+                .AsNoTracking()
+                .Where(d => d.ImageUrl.StartsWith("firebase:"))
+                .Select(d => d.ImageUrl)
+                .ToListAsync(ct))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var entry in doc.RootElement.EnumerateObject())
+            {
+                if (entry.Value.ValueKind != JsonValueKind.Object) continue;
+
+                var fbKey = entry.Name;
+                var uniqueKey = $"firebase:{fbKey}";
+                if (existingKeys.Contains(uniqueKey)) continue;
+
+                var val = entry.Value;
+                var maladie = TryGetString(val, "maladie") ?? string.Empty;
+                var statut = TryGetString(val, "statut") ?? string.Empty;
+                var rawConf = TryGetDouble(val, "confiance") ?? 0.0;
+                var confPct = rawConf > 0 && rawConf <= 1.0 ? Math.Round(rawConf * 100.0, 1) : Math.Round(rawConf, 1);
+
+                var dateStr = TryGetString(val, "date");
+                var createdUtc = DateTime.UtcNow;
+                if (!string.IsNullOrWhiteSpace(dateStr) &&
+                    DateTime.TryParse(dateStr, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var parsedDt))
+                {
+                    createdUtc = parsedDt.ToUniversalTime();
+                }
+
+                var rawImg = TryGetString(val, "image_resultat") ?? TryGetString(val, "image_capture");
+                string? imageBase64 = null;
+                if (!string.IsNullOrWhiteSpace(rawImg))
+                {
+                    var trimmed = rawImg.Trim();
+                    imageBase64 = trimmed.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+                        ? trimmed
+                        : $"data:image/jpeg;base64,{trimmed}";
+                }
+
+                var zoneIdStr = TryGetString(val, "zone_id");
+                var zoneNameHint = TryGetString(val, "zone") ?? TryGetString(val, "zone_name");
+
+                Sensor? targetSensor = null;
+                if (Guid.TryParse(zoneIdStr, out var targetZoneGuid))
+                {
+                    targetSensor = sensors
+                        .Where(s => s.ZoneId == targetZoneGuid)
+                        .OrderByDescending(IsCameraSensor)
+                        .FirstOrDefault();
+                }
+                if (targetSensor == null && !string.IsNullOrWhiteSpace(zoneNameHint))
+                {
+                    targetSensor = sensors
+                        .Where(s => s.Zone != null && s.Zone.Name.Contains(zoneNameHint.Trim(), StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(IsCameraSensor)
+                        .FirstOrDefault();
+                }
+                targetSensor ??= sensors.OrderByDescending(IsCameraSensor).FirstOrDefault();
+
+                if (targetSensor?.Zone?.Farm == null) continue;
+
+                var isHealthy = string.IsNullOrWhiteSpace(maladie)
+                    || maladie.Contains("healthy", StringComparison.OrdinalIgnoreCase)
+                    || maladie.Contains("sain", StringComparison.OrdinalIgnoreCase);
+
+                var diag = new Diagnostic
+                {
+                    ImageUrl = uniqueKey,
+                    Maladie = string.IsNullOrWhiteSpace(maladie) ? "Analyse caméra" : maladie.Trim(),
+                    DiseaseName = string.IsNullOrWhiteSpace(maladie) ? null : maladie.Trim(),
+                    IsHealthy = isHealthy,
+                    Severity = isHealthy ? "healthy" : "critical",
+                    Confiance = confPct,
+                    Traitement = string.IsNullOrWhiteSpace(statut) ? null : statut.Trim(),
+                    ImageBase64 = imageBase64,
+                    ZoneId = targetSensor.ZoneId,
+                    FarmerId = targetSensor.Zone.Farm.FarmerId,
+                    CreatedAt = createdUtc
+                };
+
+                _db.Diagnostics.Add(diag);
+                existingKeys.Add(uniqueKey);
+
+                if (!isHealthy)
+                {
+                    var statusSuffix = !string.IsNullOrWhiteSpace(statut) ? $" — {statut}" : string.Empty;
+                    _db.Alerts.Add(new Alert
+                    {
+                        Type = "maladie_detectee",
+                        Niveau = "critical",
+                        Message = $"[Caméra · {targetSensor.Zone.Name}] Maladie détectée : {diag.Maladie} ({confPct:F1}%){statusSuffix}",
+                        DateCreation = DateTime.UtcNow,
+                        Lue = false,
+                        SensorId = targetSensor.Id,
+                        Diagnostic = diag
+                    });
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Échec discret lors de la synchronisation /saniagri/diagnostics.");
+        }
+    }
+
+    private static bool IsCameraSensor(Sensor s) =>
+        s.Type == SensorType.Other &&
+        (s.Name.Contains("caméra", StringComparison.OrdinalIgnoreCase) ||
+         s.Name.Contains("camera", StringComparison.OrdinalIgnoreCase) ||
+         s.Reference.Contains("CAM", StringComparison.OrdinalIgnoreCase) ||
+         s.SensorKey.StartsWith("camera", StringComparison.OrdinalIgnoreCase));
 
     private async Task<string?> FetchCapteursJsonAsync(CancellationToken ct)
     {

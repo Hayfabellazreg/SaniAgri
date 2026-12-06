@@ -78,6 +78,9 @@ namespace SaniAgri.Api.Migrations
                     b.Property<DateTime>("DateCreation")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("DiagnosticId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("Lue")
                         .HasColumnType("boolean");
 
@@ -99,6 +102,8 @@ namespace SaniAgri.Api.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DiagnosticId");
 
                     b.HasIndex("SensorId", "DateCreation");
 
@@ -636,11 +641,18 @@ namespace SaniAgri.Api.Migrations
 
             modelBuilder.Entity("SaniAgri.Api.Models.Alert", b =>
                 {
+                    b.HasOne("SaniAgri.Api.Models.Diagnostic", "Diagnostic")
+                        .WithMany()
+                        .HasForeignKey("DiagnosticId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("SaniAgri.Api.Models.Sensor", "Sensor")
                         .WithMany("Alerts")
                         .HasForeignKey("SensorId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Diagnostic");
 
                     b.Navigation("Sensor");
                 });

@@ -413,7 +413,8 @@ public class AlertsController : ControllerBase
             a.Sensor.Type.ToString(),
             a.Sensor.Zone.Name,
             a.Sensor.Zone.Farm.Name,
-            $"{a.Sensor.Zone.Farm.Farmer.FirstName} {a.Sensor.Zone.Farm.Farmer.LastName}".Trim()
+            $"{a.Sensor.Zone.Farm.Farmer.FirstName} {a.Sensor.Zone.Farm.Farmer.LastName}".Trim(),
+            a.DiagnosticId
         );
     }
 

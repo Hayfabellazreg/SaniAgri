@@ -280,11 +280,42 @@ public class ZonesController : ControllerBase
             }
 
             // Supprimer les capteurs retirés par l'utilisateur lors de la modification de la zone
-            var toRemove = targetZone.Sensors.Where(s => !keptKeys.Contains(s.SensorKey)).ToList();
+            // (tout en conservant automatiquement la Caméra IA obligatoire de la zone)
+            var toRemove = targetZone.Sensors
+                .Where(s => !keptKeys.Contains(s.SensorKey) && !IsCameraSensor(s))
+                .ToList();
             foreach (var rem in toRemove)
             {
                 _db.Sensors.Remove(rem);
                 targetZone.Sensors.Remove(rem);
+            }
+
+            // Garantir que chaque zone possède sa Caméra IA
+            if (!targetZone.Sensors.Any(IsCameraSensor))
+            {
+                var camKey = $"camera_{zoneShort}";
+                var existingCam = await _db.Sensors.FirstOrDefaultAsync(s => s.SensorKey == camKey);
+                if (existingCam == null)
+                {
+                    var cam = new Sensor
+                    {
+                        SensorKey = camKey,
+                        Name = "Caméra IA (Plantes)",
+                        Reference = "CAM-IA-01",
+                        Type = SensorType.Other,
+                        Etat = "connected",
+                        PositionX = 175,
+                        PositionY = 120,
+                        BatteryAvailable = false,
+                        Batterie = null,
+                        LastSeen = now,
+                        ZoneId = targetZone.Id,
+                        CreatedAt = now,
+                        UpdatedAt = now
+                    };
+                    targetZone.Sensors.Add(cam);
+                    _db.Sensors.Add(cam);
+                }
             }
 
             // Synchroniser l'entité Pump de la zone selon la présence de Pompe dans la liste
@@ -356,6 +387,13 @@ public class ZonesController : ControllerBase
          s.Reference.Contains("pompe", StringComparison.OrdinalIgnoreCase) ||
          s.SensorKey.Contains("pompe", StringComparison.OrdinalIgnoreCase));
 
+    private static bool IsCameraSensor(Sensor s) =>
+        s.Type == SensorType.Other &&
+        (s.Name.Contains("caméra", StringComparison.OrdinalIgnoreCase) ||
+         s.Name.Contains("camera", StringComparison.OrdinalIgnoreCase) ||
+         s.Reference.Contains("CAM", StringComparison.OrdinalIgnoreCase) ||
+         s.SensorKey.StartsWith("camera", StringComparison.OrdinalIgnoreCase));
+
     private static SensorType MapCartoSensorType(string rawType)
     {
         var t = (rawType ?? string.Empty).Trim().ToLowerInvariant();
@@ -371,6 +409,7 @@ public class ZonesController : ControllerBase
     private static string MapSensorTypeLabel(Sensor s)
     {
         if (IsPumpSensor(s)) return "Pompe";
+        if (IsCameraSensor(s)) return "Caméra IA";
         return s.Type switch
         {
             SensorType.SoilMoisture => "Capteur de sol",

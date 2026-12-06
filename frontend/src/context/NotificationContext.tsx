@@ -89,7 +89,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       severity: sev,
       read: a.lue,
       farmName: a.farmName || a.zoneName,
+      zoneName: a.zoneName,
       deviceCode: a.sensorReference,
+      diagnosticId: a.diagnosticId ?? null,
     };
   };
 
